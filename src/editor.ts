@@ -1,0 +1,97 @@
+import { Compartment, EditorState } from '@codemirror/state';
+import {
+  EditorView,
+  drawSelection,
+  dropCursor,
+  highlightSpecialChars,
+  keymap,
+} from '@codemirror/view';
+import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
+import { bracketMatching, indentOnInput } from '@codemirror/language';
+import { markdown, markdownLanguage, pasteURLAsLink } from '@codemirror/lang-markdown';
+import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
+import { livePreview } from './live-preview';
+import { writingKeys } from './writing';
+
+export interface EditorHandle {
+  view: EditorView;
+  getText(): string;
+  setDoc(text: string): void;
+  setSource(source: boolean): void;
+  focus(): void;
+  reveal(pos: number): void;
+  destroy(): void;
+}
+
+export function createLiveEditor(
+  parent: HTMLElement,
+  initialDoc: string,
+  onChange: (text: string) => void,
+): EditorHandle {
+  const mode = new Compartment();
+  const preview = [
+    livePreview,
+    writingKeys,
+    pasteURLAsLink,
+    EditorView.contentAttributes.of({ 'aria-label': '实时预览编辑器' }),
+  ];
+  const source = [
+    EditorView.editorAttributes.of({ class: 'is-source' }),
+    EditorView.contentAttributes.of({ 'aria-label': 'Markdown 源码', spellcheck: 'false' }),
+  ];
+  const baseExtensions = [
+    EditorState.allowMultipleSelections.of(true),
+    history(),
+    drawSelection(),
+    dropCursor(),
+    highlightSpecialChars(),
+    indentOnInput(),
+    bracketMatching(),
+    highlightSelectionMatches(),
+    markdown({ base: markdownLanguage, addKeymap: false, pasteURLAsLink: false }),
+    EditorView.lineWrapping,
+    mode.of(preview),
+    keymap.of([...defaultKeymap.filter(binding => binding.key !== 'Mod-/'), ...historyKeymap, ...searchKeymap]),
+  ];
+
+  const makeState = (doc: string): EditorState =>
+    EditorState.create({
+      doc,
+      selection: { anchor: doc.match(/^#{1,6}[ \t]/)?.[0].length ?? 0 },
+      extensions: [
+        ...baseExtensions,
+        EditorView.updateListener.of((update) => {
+          if (update.docChanged) onChange(update.state.doc.toString());
+        }),
+      ],
+    });
+
+  const view = new EditorView({
+    state: makeState(initialDoc),
+    parent,
+  });
+
+  return {
+    view,
+    getText: () => view.state.doc.toString(),
+    setDoc(text: string) {
+      view.setState(makeState(text));
+    },
+    setSource(enabled) {
+      view.dispatch({ effects: mode.reconfigure(enabled ? source : preview), scrollIntoView: true });
+    },
+    focus() {
+      view.focus();
+    },
+    reveal(pos: number) {
+      view.dispatch({
+        selection: { anchor: pos },
+        effects: EditorView.scrollIntoView(pos, { y: 'center' }),
+      });
+      view.focus();
+    },
+    destroy() {
+      view.destroy();
+    },
+  };
+}

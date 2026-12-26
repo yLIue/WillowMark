@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="classic">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-src 'none'">
+  <title>WillowMark</title>
+  <link rel="icon" href="./assets/willow.svg">
+</head>
+<body>
+  <header id="titlebar">
+    <button id="file-menu" class="brand" title="文件菜单"><img src="./assets/willow.svg" alt="">WillowMark</button>
+    <button id="sidebar-toggle" class="icon-button" title="切换侧栏" aria-label="切换侧栏"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M10 4v16"/></svg></button>
+    <span class="titlebar-spacer"></span>
+    <span class="doc-name" id="doc-title">未命名</span>
+    <span class="titlebar-spacer"></span>
+    <button id="save" class="tool" title="保存 (Ctrl+S)">保存</button>
+    <button id="view-toggle" class="tool" title="切换源码模式 (Ctrl+/)">源码模式</button>
+    <label class="theme-picker">
+      <select id="theme-select" aria-label="切换主题">
+        <option value="classic">经典</option><option value="github">GitHub</option>
+        <option value="night">夜间</option><option value="newsprint">报纸</option>
+      </select>
+    </label>
+  </header>
+  <div id="app">
+    <aside id="sidebar" aria-label="侧栏">
+      <nav class="actions">
+        <button id="new-doc" title="新建文档 (Ctrl+N)"><svg viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></svg>新建</button>
+        <button id="open" title="打开文件 (Ctrl+O)"><svg viewBox="0 0 24 24"><path d="M3 18V5h7l2 3h8v3M3 19l3-8h16l-3 8z"/></svg>打开</button>
+      </nav>
+      <div class="sidebar-tabs" role="tablist">
+        <button class="tab-button is-active" data-tab="files" role="tab" aria-selected="true">文件</button>
+        <button class="tab-button" data-tab="outline" role="tab" aria-selected="false">大纲</button>
+      </div>
+      <section id="files-panel" class="sidebar-panel" aria-label="文件列表">
+        <div class="root"><span id="folder-name">工作区</span>
+          <button class="icon-button" id="refresh" title="刷新文件列表" aria-label="刷新文件列表" hidden><svg viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0 0 5M20 4v6h-6"/></svg></button>
+        </div>
+        <div id="file-list"></div>
+      </section>
+      <section id="outline-panel" class="sidebar-panel is-hidden" aria-label="文章大纲">
+        <div id="outline-list"></div>
+      </section>
+      <div class="sidebar-foot">
+        <button id="folder" class="tool" title="打开文件夹 (Ctrl+Shift+O)">打开文件夹…</button>
+        <button id="save-as" class="tool" title="另存为 (Ctrl+Shift+S)">另存为…</button>
+      </div>
+    </aside>
+    <main id="workspace">
+      <div id="editor-wrap">
+        <div id="editor-host"></div>
+        <div id="blank-hint">开始写作…</div>
+      </div>
+    </main>
+  </div>
+  <footer id="statusbar">
+    <span id="save-state"></span>
+    <span class="status-spacer" id="doc-path"></span>
+    <span id="status-words"></span><span id="status-lines"></span><span id="status-read"></span>
+    <button class="link-button" id="focus" title="专注写作 (F8)">专注</button>
+  </footer>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

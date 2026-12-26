@@ -1,0 +1,31 @@
+appId: tools.yliue.willowmark
+productName: WillowMark
+directories:
+  output: release
+files:
+  - dist/**/*
+  - desktop/**/*.cjs
+  - assets/willow.ico
+  - "!node_modules/**/*"
+electronDist: node_modules/electron/dist
+npmRebuild: false
+asar: true
+win:
+  icon: assets/willow.ico
+  target:
+    - portable
+    - nsis
+  fileAssociations:
+    - ext: [md, markdown, mdown, mkd]
+      name: Markdown
+      description: Markdown 文档
+      role: Editor
+nsis:
+  artifactName: WillowMark-Setup.exe
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  perMachine: false
+  createDesktopShortcut: true
+  installerLanguages: [zh_CN, en_US]
+portable:
+  artifactName: WillowMark-Portable.exe

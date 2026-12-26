@@ -1,0 +1,38 @@
+{
+  "name": "willowmark",
+  "version": "0.1.0",
+  "private": true,
+  "description": "WillowMark Markdown 编辑器",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5173",
+    "test": "npm run build && node --test tests/editor.test.mjs tests/files.test.mjs tests/desktop.test.mjs",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 4173",
+    "start": "npm run build && electron .",
+    "package": "npm run build && install-electron && electron-builder --win --x64 --publish never",
+    "test:editor": "node --test tests/editor.test.mjs",
+    "icon": "node tools/icon.mjs",
+    "test:desktop": "node --test tests/desktop.test.mjs"
+  },
+  "dependencies": {
+    "@codemirror/autocomplete": "^6.20.4",
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-markdown": "^6.5.3",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/search": "^6.7.3",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.4",
+    "@lezer/highlight": "^1.2.5"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "playwright-core": "^1.66.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  },
+  "productName": "WillowMark",
+  "author": "yLIue",
+  "main": "desktop/main.cjs"
+}
