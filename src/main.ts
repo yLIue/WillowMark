@@ -1,6 +1,6 @@
 import './styles.css';
 import { createLiveEditor } from './editor';
-import { getStats, getOutline } from './document';
+import { getOutline } from './document';
 import { desktop, fileName, fileRow, renderTree } from './desktop';
 import type { Folder } from './desktop';
 
@@ -36,10 +36,6 @@ function updateDocument(text: string) {
   el('doc-path').textContent = file;
   el('save-state').textContent = !desktop ? '浏览器草稿' : dirty ? '未保存' : file ? '已保存' : '新文档';
   el('blank-hint').hidden = !!text || source;
-  const stats = getStats(text);
-  el('status-words').textContent = stats.words + ' 字';
-  el('status-lines').textContent = stats.lines + ' 行';
-  el('status-read').textContent = '约 ' + stats.minutes + ' 分钟';
   const next = getOutline(text);
   if (JSON.stringify(next) === JSON.stringify(outline) && el('outline-list').childElementCount) return;
   outline = next;

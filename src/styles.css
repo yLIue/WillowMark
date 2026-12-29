@@ -317,7 +317,6 @@ body {
   #editor-wrap { padding: 24px 22px 100px; }
   #sidebar { flex-basis: 200px; width: 200px; }
   .doc-path { display: none; }
-  #status-read { display: none; }
   #status-mode { display: none; }
 }
 
