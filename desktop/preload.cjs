@@ -2,7 +2,7 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('willow', {
   menu: () => ipcRenderer.send('menu'),
-  run: (action, text, id) => ipcRenderer.invoke('workspace', action, text, id),
+  run: (action, text, id, request) => ipcRenderer.invoke('workspace', action, text, id, request),
   children: id => ipcRenderer.invoke('children', id),
   theme: dark => ipcRenderer.send('theme', dark),
   listen(callback) {

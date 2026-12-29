@@ -688,6 +688,11 @@ details > div { padding-left: 8px; border-left: 1px solid var(--border); margin-
 #statistics-list { margin: 10px 0; }
 #statistics-list div { display: flex; justify-content: space-between; line-height: 26px; }
 #statistics-list dd { margin: 0; }
+#statistics-reference:not([hidden]) + dl dd {
+  display: grid;
+  grid-template-columns: auto minmax(5ch, max-content);
+  text-align: right;
+}
 #statistics-list [data-metric="total"] { font-weight: 600; color: var(--accent); }
 #statistics-list [data-metric="characters"] { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border); }
 .count-increase, .count-decrease, .count-unchanged { margin-left: 7px; font-weight: 600; }

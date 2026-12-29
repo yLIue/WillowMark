@@ -17,6 +17,21 @@ after(async () => {
   await server?.close();
 });
 
+test('比较任意文本，区分增删和空白，支持注入字数规则', async () => {
+  const { compareTexts, compareCounts } = await server.ssrLoadModule('/src/comparison/diff.ts');
+  const changes = compareTexts('甲\n乙乙\n丙 丁\n原文\n末尾', '甲甲\n乙\n丙丁\n原文');
+  assert.deepEqual(changes.map(c => [c.line, c.kind]), [
+    [1, 'addition'], [2, 'deletion'], [3, 'whitespace'], [5, 'deletion'],
+  ]);
+  assert.deepEqual(changes[3].before, ['末尾']);
+  assert.deepEqual(compareTexts('不变', '不变'), []);
+  for (const [a, b] of [['', '\n'], ['一二', '一\n二'], ['一\n二', '一二'], ['甲\t', '甲  ']]) {
+    assert.equal(compareTexts(a, b)[0].kind, 'whitespace');
+  }
+  assert.deepEqual(compareCounts('𠮷\n', ' 甲 乙 '), { baseline: 1, total: 2, delta: 1 });
+  assert.equal(compareCounts('one two', 'three', text => text.split(' ').length).delta, -1);
+});
+
 async function blank(t) {
   const page = await browser.newPage();
   const errors = [];

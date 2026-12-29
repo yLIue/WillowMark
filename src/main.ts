@@ -2,6 +2,7 @@ import './styles.css';
 import { createLiveEditor } from './editor';
 import { setupFonts } from './fonts';
 import { setupStatistics } from './statistics-panel';
+import { setupVersions } from './versions';
 import { getOutline } from './document';
 import { desktop, fileRow, renderTree } from './desktop';
 import { OpenDocuments, markDirty, renderOpenFiles, type OpenDocument } from './open-documents';
@@ -13,6 +14,7 @@ const host = el('editor-host');
 const root = document.documentElement;
 const list = el('file-list');
 const saveDialog = el('save-dialog') as HTMLDialogElement;
+const versionDialog = el('version-dialog') as HTMLDialogElement;
 const expanded = new Set<string>();
 const draftKey = 'willowmark.web.draft';
 let folder: Folder | undefined;
@@ -26,6 +28,7 @@ const editor = createLiveEditor(host, desktop ? '' : localStorage.getItem(draftK
   else {
     const wasDirty = documents.active.dirty;
     documents.changed(text);
+    versions.changed();
     if (wasDirty !== documents.active.dirty) {
       markDirty(list.querySelector('.is-active .file-row')!, documents.active);
     }
@@ -34,11 +37,15 @@ const editor = createLiveEditor(host, desktop ? '' : localStorage.getItem(draftK
 });
 const documents = new OpenDocuments(editor, el('workspace'));
 const statistics = setupStatistics();
+const activeFormat = () => /\.txt$/i.test(documents.active.file) ? 'text' : 'markdown';
+const versions = setupVersions(editor, enqueue, reference => {
+  statistics.compare(reference && { ...reference, format: activeFormat() });
+});
 setupFonts(editor.view);
 
 function updateDocument(text: string) {
   const { id, file, dirty, name: title, source } = documents.active;
-  statistics.update(id, { text, format: /\.txt$/i.test(file) ? 'text' : 'markdown' });
+  statistics.update(id, { text, format: activeFormat() });
   document.title = (dirty ? '* ' : '') + title + ' — WillowMark';
   el('doc-title').textContent = title;
   el('doc-title').title = file;
@@ -163,7 +170,7 @@ async function fileAction(action: string, id?: string) {
   }
 }
 
-async function perform(action: string, id?: string) {
+async function performAction(action: string, id?: string) {
   if (action === 'sidebar') {
     root.classList.remove('focus');
     el('app').classList.toggle('sidebar-collapsed');
@@ -187,19 +194,29 @@ async function perform(action: string, id?: string) {
     documents.newDraft();
     selectTab('files');
     showActive(true);
-  } else if (action === 'activate') {
-    const doc = documents.items.find(item => item.id === id);
+  } else if (action === 'activate' || action === 'versions') {
+    const doc = id ? documents.items.find(item => item.id === id) : documents.active;
     if (doc) {
       documents.activate(doc);
+      if (action === 'versions') versions.toggle(doc);
       showActive();
     }
-  } else {
+  } else if (!action.startsWith('version:')) {
     host.inert = true;
     try {
       await fileAction(action, id);
     } finally {
       host.inert = false;
     }
+  }
+}
+
+async function perform(action: string, id?: string) {
+  try {
+    await performAction(action, id);
+  } finally {
+    // 批量打开时可能只有部分文件成功，仍需同步已激活文档的对照版本。
+    if (desktop) await versions.perform(documents.active, action, id);
   }
   editor.focus();
 }
@@ -215,7 +232,7 @@ function askToSave(name: string) {
 }
 
 function enqueue(action: string, id?: string) {
-  if (saveDialog.open && action !== 'external') return;
+  if ((saveDialog.open || versionDialog.open) && action !== 'external') return;
   if (action === 'close') {
     if (closePending) return;
     closePending = true;
@@ -249,7 +266,7 @@ const shortcuts: Record<string, string> = {
 };
 
 document.addEventListener('keydown', event => {
-  if (saveDialog.open || event.isComposing || event.defaultPrevented || event.altKey) return;
+  if (saveDialog.open || versionDialog.open || event.isComposing || event.defaultPrevented || event.altKey) return;
   // 输入法或键盘布局可能让斜杠键返回其他字符。
   const key = event.code === 'Slash' || event.code === 'NumpadDivide' ? '/' : event.key.toLowerCase();
   let action: string | undefined;
