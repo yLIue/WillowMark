@@ -28,6 +28,8 @@
 | Ctrl+W | 关闭当前文档 |
 | Ctrl+Shift+O | 打开文件夹 |
 | Ctrl+S / Ctrl+Shift+S | 保存 / 另存为 |
+| Ctrl+C | 复制纯文本，去掉 Markdown 标记，不带字体、颜色等格式 |
+| Ctrl+Shift+C | 复制原文，保留 Markdown 标记 |
 | Ctrl+/ | 切换源码和预览，保留撤销历史 |
 | Ctrl+Shift+L | 显示或隐藏侧栏 |
 | F8 / Esc | 切换 / 退出专注写作 |
@@ -39,6 +41,8 @@
 | Ctrl+Enter | 在当前表格行下方插入一行，光标留在同一列 |
 | Shift+Enter | 在单元格内换行，源码中保存为 `<br>` |
 | Ctrl+F | 查找 |
+
+两种模式下的复制快捷键相同。正文没有选区时复制当前行。复制纯文本时，链接保留显示文字，图片保留替代文字，表格用制表符分列。单独选中的网址和代码里的符号会保留。
 
 实时预览中，行首输入三个反引号后可以接语言名。按回车自动补齐结尾并进入代码块。块内回车继续写代码，在最后一行按 ↓ 可以移到下方正文。
 
@@ -76,5 +80,6 @@ npm run package
 | src/open-documents.ts | 已打开的文档、编辑状态和文件列表 |
 | src/main.ts、src/desktop.ts | 界面操作、桌面通信和文件树 |
 | src/editor.ts、src/live-preview.ts、src/writing.ts | 编辑器、预览、快捷键 |
+| src/clipboard.ts、src/plain-text.ts | 编辑区复制和 Markdown 纯文本提取 |
 | src/table.ts | Markdown 表格解析、建表和单元格编辑 |
 | tests/ | 浏览器、桌面集成和文件读写测试 |

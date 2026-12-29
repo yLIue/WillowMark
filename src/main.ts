@@ -1,5 +1,6 @@
 import './styles.css';
 import { createLiveEditor } from './editor';
+import { setupClipboard } from './clipboard';
 import { setupFonts } from './fonts';
 import { getOutline } from './document';
 import { desktop, fileRow, renderTree } from './desktop';
@@ -32,6 +33,7 @@ const editor = createLiveEditor(host, desktop ? '' : localStorage.getItem(draftK
   updateDocument(text);
 });
 const documents = new OpenDocuments(editor, el('workspace'));
+const copyMarkdown = setupClipboard(editor.view);
 setupFonts(editor.view);
 
 function updateDocument(text: string) {
@@ -161,6 +163,7 @@ async function fileAction(action: string, id?: string) {
 }
 
 async function perform(action: string, id?: string) {
+  if (action === 'copyMarkdown') return copyMarkdown();
   if (action === 'sidebar') {
     root.classList.remove('focus');
     el('app').classList.toggle('sidebar-collapsed');
@@ -241,7 +244,7 @@ for (const btn of document.querySelectorAll<HTMLElement>('.tab-button')) {
 
 const shortcuts: Record<string, string> = {
   n: 'new', o: 'open', 'shift+o': 'folder', s: 'save', 'shift+s': 'saveAs', w: 'closeDoc',
-  'shift+l': 'sidebar', '/': 'source',
+  'shift+l': 'sidebar', 'shift+c': 'copyMarkdown', '/': 'source',
 };
 
 document.addEventListener('keydown', event => {
@@ -254,7 +257,8 @@ document.addEventListener('keydown', event => {
   } else if (key === 'f8' || (key === 'escape' && root.classList.contains('focus'))) {
     action = 'focus';
   }
-  if (!action || (!desktop && !['source', 'focus'].includes(action))) return;
+  if (!action || (!desktop && !['source', 'focus', 'copyMarkdown'].includes(action))) return;
+  if (action === 'copyMarkdown' && !editor.view.contentDOM.contains(event.target as Node)) return;
   event.preventDefault();
   event.stopPropagation();
   if (!event.repeat) enqueue(action);

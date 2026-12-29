@@ -21,6 +21,39 @@ function cellValue(text: string): string {
   return text.replace(/<br\s*\/?>/gi, '\n');
 }
 
+function cellSource(value: string): string {
+  return value.replace(/\n/g, '<br>').replace(/(?<!\\)\|/g, '\\|');
+}
+
+// 单元格是独立的 textarea，换行在文档里可能占多个字符。
+export function cellSelection(state: EditorState, input: HTMLTextAreaElement) {
+  const wrap = input.closest<HTMLElement>('.cm-table-widget');
+  if (!wrap || input.selectionStart === input.selectionEnd) return null;
+  const table = findTableAt(state, Number(wrap.dataset.from));
+  if (!table) return null;
+  const row = Number(input.dataset.row), col = Number(input.dataset.col);
+  const cell = row === 0 ? table.header[col] : table.rows[row - 1]?.[col];
+  if (!cell) return null;
+  const { from, text } = cell;
+  const value = input.value;
+  // 编辑中输入的竖线只在源码中转义，输入框仍显示单个竖线。
+  const editing = cellValue(text) !== value;
+  if (editing && cellSource(value).trim() !== text) return null;
+  function offset(index: number) {
+    if (editing) {
+      const length = cellSource(value.slice(0, index)).trimStart().length;
+      return from + Math.min(length, text.length);
+    }
+    let pos = index;
+    for (const match of text.matchAll(/<br\s*\/?>/gi)) {
+      if (match.index >= pos) break;
+      pos += match[0].length - 1;
+    }
+    return from + pos;
+  }
+  return { from: offset(input.selectionStart), to: offset(input.selectionEnd) };
+}
+
 function emptyRow(columns: number): string {
   return '|' + '  |'.repeat(columns);
 }
@@ -149,7 +182,7 @@ export class TableWidget extends WidgetType {
       if (!fresh) return;
       const cell = row === 0 ? fresh.header[col] : fresh.rows[row - 1]?.[col];
       // 分隔竖线和两侧的排版空格归表格所有，连续敲字时不要反复追加尾空格。
-      const insert = input.value.replace(/\n/g, '<br>').trim().replace(/(?<!\\)\|/g, '\\|');
+      const insert = cellSource(input.value).trim();
       if (!cell || cell.text === insert) return;
       view.dispatch({ changes: { from: cell.from, to: cell.to, insert }, userEvent: 'input.type' });
     });

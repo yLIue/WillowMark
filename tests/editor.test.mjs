@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
+import { copied } from './clipboard.mjs';
 
 let browser, server;
 const mod = process.platform === 'darwin' ? 'Meta' : 'Control';
@@ -36,6 +37,74 @@ async function blank(t) {
   assert.equal(await text(), '');
   return { page, text, selection, key: k => page.keyboard.press(k), type: s => page.keyboard.type(s) };
 }
+
+async function selectMarkdown(page, doc, anchor = 0, head = doc.length) {
+  await page.evaluate(({ doc, anchor, head }) => {
+    const editor = window.__willowDev.editor;
+    editor.setDoc(doc);
+    editor.view.dispatch({ selection: { anchor, head } });
+    editor.focus();
+  }, { doc, anchor, head });
+}
+
+test('预览和源码都默认复制纯文本，Shift 只让本次复制保留 Markdown', async t => {
+  const { page, text, selection, key } = await blank(t);
+  const doc = '# 标题 ###\n\n> - [x] ***重点***和~~旧稿~~\n\n1. [文字 **加粗**](https://a.b "提示") ![插图](img.png)\n2. <https://a.b>';
+  const expected = '标题\n\n重点和旧稿\n\n文字 加粗 插图\nhttps://a.b';
+  await selectMarkdown(page, doc);
+  for (let i = 0; i < 2; i++) {
+    assert.equal(await copied(page), expected);
+    assert.equal(await copied(page, mod + '+Shift+c'), doc);
+    assert.equal(await copied(page), expected);
+    assert.equal(await text(), doc);
+    assert.deepEqual(await selection(), [0, doc.length, doc]);
+    await key(mod + '+/');
+  }
+  assert.equal(await copied(page, mod + '+x'), doc);
+  assert.equal(await text(), '');
+  await key(mod + '+z');
+  assert.equal(await text(), doc);
+});
+
+test('按完整语法裁剪反向选区，代码、转义、普通符号和直接选中的地址不丢失', async t => {
+  const { page } = await blank(t);
+  const doc = '**甲乙**与[丙丁](https://a.b)及 *戊己*';
+  await selectMarkdown(page, doc, doc.indexOf('己'), doc.indexOf('乙'));
+  assert.equal(await copied(page), '乙与丙丁及 戊');
+  await selectMarkdown(page, doc, doc.indexOf('https'), doc.indexOf(')'));
+  assert.equal(await copied(page), 'https://a.b');
+  await selectMarkdown(page, 'arr[i][j] [说明][ID] [id] [未闭合\n\n[id]: https://a.b');
+  assert.equal(await copied(page), 'arr[i][j] 说明 id [未闭合\n');
+  await selectMarkdown(page, 'C# 2 * 3 a_b [备注] \\*原样\\* `# **字**`\n\n~~~md\n# **代码**\n  - [x] a\n~~~');
+  assert.equal(await copied(page), 'C# 2 * 3 a_b [备注] *原样* # **字**\n\n# **代码**\n  - [x] a');
+  await selectMarkdown(page, '~~~md\n# **代码**\n~~~', 8, 12);
+  assert.equal(await copied(page), '**代码');
+  await selectMarkdown(page, '标题\n===\n\n---\n\n~~~md\n**未闭合');
+  assert.equal(await copied(page), '标题\n\n\n**未闭合');
+});
+
+test('整行、多选和表格按各自的选区复制，单元格换行不影响后面的文字', async t => {
+  const { page } = await blank(t);
+  const doc = '# **一**\n\n- *二*';
+  await selectMarkdown(page, doc, 5, 5);
+  assert.equal(await copied(page), '一');
+  assert.equal(await copied(page, mod + '+Shift+c'), '# **一**');
+  await page.evaluate(() => {
+    const { view } = window.__willowDev.editor;
+    const Selection = view.state.selection.constructor;
+    view.dispatch({ selection: Selection.create([Selection.range(0, 7), Selection.cursor(8), Selection.range(11, 14)]) });
+  });
+  assert.equal(await copied(page), '一\n二');
+  await selectMarkdown(page, '| 姓名 | 备注 |\n| --- | --- |\n| A\\|B | 首行<br>**次行** |\n| 空 | |');
+  assert.equal(await copied(page), '姓名\t备注\nA|B\t首行\n次行\n空\t');
+  const cell = page.locator('.cm-table-cell[data-row="1"][data-col="1"]');
+  await cell.focus();
+  await cell.evaluate(input => input.setSelectionRange(3, 9));
+  assert.equal(await copied(page), '次行');
+  await cell.fill('**甲|乙**');
+  await cell.selectText();
+  assert.equal(await copied(page), '甲|乙');
+});
 
 test('从标题草稿到列表，链接和行内格式只在编辑时显示标记', async t => {
   const { page, type, key, text } = await blank(t);

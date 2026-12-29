@@ -38,7 +38,9 @@ function menu() {
     { label: '编辑(&E)', submenu: [
       { label: '撤销', role: 'undo' }, { label: '重做', role: 'redo' },
       { type: 'separator' }, { label: '剪切', role: 'cut' },
-      { label: '复制', role: 'copy' }, { label: '粘贴', role: 'paste' },
+      { label: '复制纯文本', role: 'copy' },
+      item('复制 Markdown 原文', 'CmdOrCtrl+Shift+C', 'copyMarkdown'),
+      { label: '粘贴', role: 'paste' },
       { label: '全选', role: 'selectAll' },
     ] },
     { label: '视图(&V)', submenu: [

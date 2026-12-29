@@ -4,6 +4,7 @@ import { mkdtemp, mkdir, writeFile, readFile, rm, access } from 'node:fs/promise
 import path from 'node:path';
 import os from 'node:os';
 import { _electron as electron } from 'playwright-core';
+import { copied } from './clipboard.mjs';
 
 test('Windows 客户端打开、保存、切换、取消、解决冲突、另存和关闭', { timeout: 60000 }, async t => {
   const temp = await mkdtemp(path.join(os.tmpdir(), 'willow-test-'));
@@ -50,6 +51,9 @@ test('Windows 客户端打开、保存、切换、取消、解决冲突、另存
   await page.click('#font-done');
   await editing();
   assert.equal(await page.textContent('#save-state'), '已保存');
+  await command('Control+a');
+  assert.equal(await copied(page, 'Control+c'), '清晨\n\n沿着河岸走。');
+  assert.equal(await copied(page, 'Control+Shift+c'), '# 清晨\n\n沿着河岸走。');
   await command('Control+End');
   await page.keyboard.insertText('风很轻。');
   await command('Control+s');
