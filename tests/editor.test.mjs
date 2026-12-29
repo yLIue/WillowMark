@@ -37,6 +37,75 @@ async function blank(t) {
   return { page, text, selection, key: k => page.keyboard.press(k), type: s => page.keyboard.type(s) };
 }
 
+test('字数随正文更新，区分汉字、字母、数字和标点，组合字符只计一次', async t => {
+  const { page, key } = await blank(t);
+  const count = page.locator('#word-count');
+  await count.getByText('0 字', { exact: true }).waitFor();
+  await page.keyboard.insertText('# 𠮷柳，**ABC** e\u0301　１２！👩‍💻\n\n- [x] [秋](https://site.test/1 "标题")\n\n~~~js\nlet a = 1\n~~~');
+  await count.getByText('9 字', { exact: true }).waitFor();
+  await count.click();
+  const panel = page.locator('#statistics');
+  assert.ok(await panel.isVisible());
+  const details = await panel.locator('dl div').evaluateAll(rows =>
+    Object.fromEntries(rows.map(row => [row.dataset.metric, row.querySelector('dd').textContent])));
+  assert.deepEqual(details, {
+    total: '9', han: '3', letters: '4', digits: '2', punctuation: '2', other: '1', characters: '12', lines: '7',
+  });
+  await key('Escape');
+  await panel.waitFor({ state: 'hidden' });
+  await key(mod + '+/');
+  assert.equal(await count.textContent(), '9 字');
+  await key(mod + '+z');
+  await count.getByText('0 字', { exact: true }).waitFor();
+  await key(mod + '+y');
+  await count.getByText('9 字', { exact: true }).waitFor();
+  await count.click();
+  await key('F8');
+  await panel.waitFor({ state: 'hidden' });
+  await key('Escape');
+  assert.ok(await count.isVisible());
+});
+
+test('表格与行内代码保留正文，纯文本保留 Markdown 标记', async () => {
+  const { countText } = await server.ssrLoadModule('/src/statistics.ts');
+  const text = '| 甲 | 乙 |\n| --- | --- |\n| `a` | 3！ |';
+  assert.deepEqual(countText({ text, format: 'markdown' }), {
+    total: 4, han: 2, letters: 1, digits: 1, punctuation: 1, other: 0, characters: 5, lines: 3,
+  });
+  assert.equal(countText({ text, format: 'text' }).characters, 22);
+  assert.equal(countText({ text: '\\*a-b! #', format: 'markdown' }).punctuation, 4);
+  assert.equal(countText({ text: '甲\r\n乙\r丙', format: 'text' }).lines, 3);
+  const links = countText({ text: '[备注] [甲][id] arr[i][j]\n\n[id]: https://example.com', format: 'markdown' });
+  assert.equal(links.punctuation, 6);
+  assert.equal(links.total, 8);
+});
+
+test('切换对照文本会更新每项差值，取消后只保留当前字数', async t => {
+  const { page } = await blank(t);
+  await page.keyboard.insertText('柳树 AB！');
+  const count = page.locator('#word-count');
+  await count.getByText('4 字', { exact: true }).waitFor();
+  const compare = text => page.evaluate(text => window.__willowDev.statistics.compare(
+    text === null ? undefined : { label: '另一篇', text, format: 'markdown' }
+  ), text);
+  await compare('柳树下');
+  await count.locator('.count-increase').waitFor();
+  assert.equal(await count.textContent(), '4 字+1');
+  await count.click();
+  assert.equal(await page.textContent('#statistics-reference'), '对照 · 另一篇');
+  assert.equal(await page.textContent('[data-metric="han"] .count-decrease'), '-1');
+  assert.equal(await page.textContent('[data-metric="letters"] .count-increase'), '+2');
+  await compare('**草木**皆有情');
+  await count.locator('.count-decrease').waitFor();
+  assert.equal(await count.textContent(), '4 字-1');
+  await compare('树下乘凉');
+  await count.locator('.count-unchanged').waitFor();
+  assert.equal(await count.textContent(), '4 字±0');
+  await compare(null);
+  assert.equal(await count.textContent(), '4 字');
+  assert.equal(await page.locator('#statistics-list span').count(), 0);
+});
+
 test('从标题草稿到列表，链接和行内格式只在编辑时显示标记', async t => {
   const { page, type, key, text } = await blank(t);
   await type('# Typora');

@@ -22,6 +22,8 @@
 
 点击右上角「字体」，可分别设置中文正文、英文正文和代码块的字体，默认均为微软雅黑。行内代码沿用代码块字体。设置即时生效，保存在本机，切换主题或源码模式时仍然有效，不会写入 Markdown 文件。
 
+点击右下角的字数查看明细。汉字、字母、数字各算一字，例如「春天 A12！」共 5 字，含标点共 6 个字符。空白不计入这两项。Markdown 文档按正文统计，保留链接文字和行内代码，跳过格式标记、链接地址和代码块。切换源码模式不改变结果，纯文本文件按原文统计。
+
 | 快捷键 | 操作 |
 | --- | --- |
 | Ctrl+N / Ctrl+O | 新建 / 打开 |
@@ -74,6 +76,7 @@ npm run package
 | desktop/workspace.cjs | 打开、切换、保存与冲突处理 |
 | desktop/files.cjs | 编码、磁盘写入和目录枚举 |
 | src/open-documents.ts | 已打开的文档、编辑状态和文件列表 |
+| src/statistics.ts、src/statistics.worker.ts、src/statistics-panel.ts | 正文统计、后台计算与对照显示 |
 | src/main.ts、src/desktop.ts | 界面操作、桌面通信和文件树 |
 | src/editor.ts、src/live-preview.ts、src/writing.ts | 编辑器、预览、快捷键 |
 | src/table.ts | Markdown 表格解析、建表和单元格编辑 |

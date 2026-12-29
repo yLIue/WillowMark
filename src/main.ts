@@ -1,6 +1,7 @@
 import './styles.css';
 import { createLiveEditor } from './editor';
 import { setupFonts } from './fonts';
+import { setupStatistics } from './statistics-panel';
 import { getOutline } from './document';
 import { desktop, fileRow, renderTree } from './desktop';
 import { OpenDocuments, markDirty, renderOpenFiles, type OpenDocument } from './open-documents';
@@ -32,10 +33,12 @@ const editor = createLiveEditor(host, desktop ? '' : localStorage.getItem(draftK
   updateDocument(text);
 });
 const documents = new OpenDocuments(editor, el('workspace'));
+const statistics = setupStatistics();
 setupFonts(editor.view);
 
 function updateDocument(text: string) {
-  const { file, dirty, name: title, source } = documents.active;
+  const { id, file, dirty, name: title, source } = documents.active;
+  statistics.update(id, { text, format: /\.txt$/i.test(file) ? 'text' : 'markdown' });
   document.title = (dirty ? '* ' : '') + title + ' — WillowMark';
   el('doc-title').textContent = title;
   el('doc-title').title = file;
@@ -165,6 +168,7 @@ async function perform(action: string, id?: string) {
     root.classList.remove('focus');
     el('app').classList.toggle('sidebar-collapsed');
   } else if (action === 'focus') {
+    el('statistics').hidePopover();
     root.classList.toggle('focus');
   } else if (action === 'source') {
     documents.active.source = !documents.active.source;
@@ -268,4 +272,4 @@ showActive();
 desktop?.listen(enqueue);
 editor.focus();
 
-if (import.meta.env.DEV) Object.assign(window, { __willowDev: { editor } });
+if (import.meta.env.DEV) Object.assign(window, { __willowDev: { editor, statistics } });
