@@ -361,24 +361,29 @@ body {
 
 /* ---------- CodeMirror 6 · 行内实时预览 ---------- */
 
-#editor-host .cm-content { min-height: calc(100vh - 242px); }
-#editor-host .is-source .cm-content {
-  font-size: 14px;
-  line-height: 1.85;
-  tab-size: 2;
-}
 #editor-host .cm-editor { background: transparent; }
 #editor-host .cm-editor.cm-focused { outline: none !important; }
-#editor-host .cm-scroller { overflow: visible; font-family: var(--prose-font); }
-#editor-host .cm-content {
-  padding: 6px 0 20px;
-  color: var(--text);
+#editor-host .cm-scroller {
+  overflow: visible;
   font-family: var(--prose-font);
   font-size: 16.5px;
   line-height: 1.8;
+}
+#editor-host .cm-content {
+  min-height: calc(100vh - 242px);
+  padding: 6px 0 20px;
+  color: var(--text);
   caret-color: var(--text);
   outline: none;
 }
+#editor-host .is-source .cm-content { tab-size: 2; }
+#editor-host .cm-gutters {
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+#editor-host .cm-lineNumbers .cm-gutterElement { padding: 0 1em 0 0; }
 #editor-host .cm-line { padding: 0; }
 #editor-host .cm-source-code { font-family: var(--code-font); }
 #editor-host .cm-cursor,
@@ -566,7 +571,7 @@ body {
 #editor-host .cm-link-url { color: color-mix(in srgb, var(--accent) 30%, var(--muted)); }
 
 /* 经典主题的字号与留白。 */
-[data-theme="classic"] #editor-host .cm-editor:not(.is-source) .cm-content {
+[data-theme="classic"] #editor-host .cm-scroller {
   font-size: 18px;
   line-height: 1.45;
 }

@@ -182,6 +182,40 @@ test('Ctrl+/ 兼容主键盘和小键盘的斜杠键，长按只切换一次', a
   assert.equal(await text(), '/');
 });
 
+test('仅源码显示行号，空行计数，自动折行不额外编号', async t => {
+  const { page, key, text } = await blank(t);
+  const doc = '长行'.repeat(80) + '\n\n末行';
+  await page.keyboard.insertText(doc);
+  const numbers = page.locator('.cm-lineNumbers .cm-gutterElement:visible');
+  assert.equal(await numbers.count(), 0);
+  await key(mod + '+/');
+  assert.deepEqual(await numbers.allTextContents(), ['1', '2', '3']);
+  await key('Enter');
+  assert.deepEqual(await numbers.allTextContents(), ['1', '2', '3', '4']);
+  await key('Backspace');
+  assert.deepEqual(await numbers.allTextContents(), ['1', '2', '3']);
+  await key(mod + '+/');
+  assert.equal(await numbers.count(), 0);
+  assert.equal(await text(), doc);
+});
+
+test('各主题切换源码后保持正文字号和行高', async t => {
+  const { page, type } = await blank(t);
+  await type('body');
+  const metrics = selector => page.locator(selector).first().evaluate(el => {
+    const { fontSize, lineHeight } = getComputedStyle(el);
+    return [fontSize, lineHeight];
+  });
+  for (const theme of ['classic', 'github', 'night', 'newsprint']) {
+    await page.selectOption('#theme-select', theme);
+    const preview = await metrics('.cm-line');
+    await page.click('#view-toggle');
+    assert.deepEqual(await metrics('.is-source .cm-line'), preview, theme);
+    assert.deepEqual(await metrics('.cm-lineNumbers .cm-gutterElement:visible'), preview, theme);
+    await page.click('#view-toggle');
+  }
+});
+
 test('源码切换保留选区、编辑历史和持久化原文', async t => {
   const { page, key, type, selection, text } = await blank(t);
   await type('## C#');
