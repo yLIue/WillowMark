@@ -23,8 +23,7 @@ body {
 :root,
 [data-theme="github"] {
   --ui-font: "Segoe UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
-  --prose-font: "Segoe UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
-  --mono-font: "Cascadia Code", Consolas, "Courier New", monospace;
+  --font-fallback: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
   --bg: #ffffff;
   --text: #333333;
   --muted: #777777;
@@ -41,7 +40,6 @@ body {
 }
 
 [data-theme="classic"] {
-  --prose-font: Georgia, "Noto Serif SC", "Songti SC", SimSun, serif;
   --text: #202020;
   --accent: #246653;
   --sidebar-bg: #f5f7f4;
@@ -67,7 +65,6 @@ body {
 
 [data-theme="newsprint"] {
   --ui-font: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
-  --prose-font: Georgia, "Noto Serif SC", "Songti SC", SimSun, serif;
   --bg: #f6f1e5;
   --text: #372f27;
   --muted: #857762;
@@ -138,7 +135,8 @@ body {
   font-size: 12px;
 }
 
-.theme-picker select {
+.theme-picker select,
+#font-dialog select {
   height: 28px;
   padding: 0 4px;
   border: 1px solid var(--border);
@@ -149,6 +147,43 @@ body {
   font-size: 12px;
   cursor: pointer;
 }
+
+/* ---------- editor fonts ---------- */
+
+#font-dialog {
+  width: min(390px, 94vw);
+  padding: 22px 24px 18px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 12px 48px #0002;
+  font-size: 13px;
+}
+#font-dialog::backdrop { background: #111a1840; }
+#font-title { margin: 0 0 20px; font-size: 17px; }
+#font-local { position: absolute; top: 20px; right: 16px; color: var(--accent); }
+#font-dialog label {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  align-items: center;
+  margin-top: 12px;
+}
+#font-dialog select { height: 32px; font-size: 13px; min-width: 0; }
+#font-dialog select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+#font-code-hint { display: block; margin: 5px 0 0 88px; color: var(--muted); font-size: 12px; }
+.font-sample {
+  margin: 18px 0;
+  padding: 14px;
+  border-radius: 8px;
+  background: var(--code-bg);
+  font: 17px/1.5 var(--prose-font);
+  overflow-wrap: anywhere;
+}
+.font-sample code { display: block; margin-top: 6px; font: 14px/1.5 var(--code-font); }
+.font-actions { display: flex; justify-content: space-between; }
+#font-reset { color: var(--muted); margin-left: -10px; }
+#font-done { background: var(--accent); color: var(--bg); padding: 0 20px; }
 
 /* ---------- layout ---------- */
 
@@ -324,7 +359,6 @@ body {
 
 #editor-host .cm-content { min-height: calc(100vh - 242px); }
 #editor-host .is-source .cm-content {
-  font-family: var(--mono-font);
   font-size: 14px;
   line-height: 1.85;
   tab-size: 2;
@@ -342,6 +376,7 @@ body {
   outline: none;
 }
 #editor-host .cm-line { padding: 0; }
+#editor-host .cm-source-code { font-family: var(--code-font); }
 #editor-host .cm-cursor,
 #editor-host .cm-dropCursor { border-left: 1.5px solid var(--text); }
 #editor-host .cm-selectionBackground,
@@ -388,7 +423,7 @@ body {
   padding-right: 16px !important;
   padding-left: 16px !important;
   background: var(--code-bg);
-  font-family: var(--mono-font);
+  font-family: var(--code-font);
   font-size: 13.5px;
   line-height: 1.7;
 }
@@ -414,7 +449,7 @@ body {
   padding: .12em .32em;
   border-radius: 4px;
   background: var(--inline-code-bg);
-  font-family: var(--mono-font);
+  font-family: var(--code-font);
   font-size: .87em;
 }
 #editor-host .cm-link { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
@@ -526,7 +561,7 @@ body {
 }
 #editor-host .cm-link-url { color: color-mix(in srgb, var(--accent) 30%, var(--muted)); }
 
-/* 经典主题沿用演示中的白纸、衬线正文和留白。 */
+/* 经典主题的字号与留白。 */
 [data-theme="classic"] #editor-host .cm-editor:not(.is-source) .cm-content {
   font-size: 18px;
   line-height: 1.45;
@@ -575,7 +610,7 @@ button svg { width: 17px; height: 17px; stroke: currentColor; stroke-width: 1.65
 .tool:hover,.brand:hover,.actions button:hover,summary:hover { background: var(--hover-bg); }
 .doc-name { max-width: 30vw; font-weight: 500; }
 @media (min-width: 1010px) {
-  .desktop .doc-name { position: absolute; left: 50%; transform: translateX(-50%); max-width: calc(100vw - 750px); }
+  .desktop .doc-name { position: absolute; left: 50%; transform: translateX(-50%); max-width: calc(100vw - 850px); }
 }
 .doc-name.dirty::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: #c78b41; }
 #save { color: var(--accent); font-weight: 600; }
@@ -610,7 +645,7 @@ summary, .file-row { font-size: 13px; cursor: pointer; padding: 8px 10px; border
 html:not(.desktop) #drop-hint { display: none; }
 details > div { padding-left: 8px; border-left: 1px solid var(--border); margin-left: 12px; }
 #editor-wrap { position: relative; }
-#blank-hint { pointer-events: none; position: absolute; top: 44px; left: 50px; color: var(--faint); font-size: 16px; }
+#blank-hint { pointer-events: none; position: absolute; top: 44px; left: 50px; color: var(--faint); font: 16px var(--prose-font); }
 #statusbar { background: var(--bg); }
 #statusbar .link-button { text-decoration: none; font-size: 12px; }
 #doc-path { color: var(--faint); }

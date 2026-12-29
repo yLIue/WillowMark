@@ -259,6 +259,17 @@ export function buildLiveDecorations(state: EditorState): DecorationSet {
         return;
       }
 
+      if (name === 'CodeBlock') {
+        const [first, last] = lineNumbers(state, from, to);
+        for (let n = first; n <= last; n++) {
+          let className = 'cm-codeblock';
+          if (n === first) className += ' cm-code-first';
+          if (n === last) className += ' cm-code-last';
+          addLine(ranges, doc.line(n).from, className);
+        }
+        return;
+      }
+
       if (name === 'HorizontalRule') {
         // 光标在这一行时先露出 `---`；移开再变成分隔线。
         if (isDraftLine(state, from)) return;

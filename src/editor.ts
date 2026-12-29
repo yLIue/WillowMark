@@ -7,7 +7,8 @@ import {
   keymap,
 } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
-import { bracketMatching, indentOnInput } from '@codemirror/language';
+import { bracketMatching, HighlightStyle, indentOnInput, syntaxHighlighting } from '@codemirror/language';
+import { tags } from '@lezer/highlight';
 import { markdown, markdownLanguage, pasteURLAsLink } from '@codemirror/lang-markdown';
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
 import { livePreview } from './live-preview';
@@ -36,6 +37,7 @@ export function createLiveEditor(
     EditorView.contentAttributes.of({ 'aria-label': '实时预览编辑器' }),
   ];
   const source = [
+    syntaxHighlighting(HighlightStyle.define([{ tag: tags.monospace, class: 'cm-source-code' }])),
     EditorView.editorAttributes.of({ class: 'is-source' }),
     EditorView.contentAttributes.of({ 'aria-label': 'Markdown 源码', spellcheck: 'false' }),
   ];

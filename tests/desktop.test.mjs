@@ -44,6 +44,12 @@ test('Windows 客户端打开、保存、切换、取消、解决冲突、另存
   const expectTitle = name => page.waitForFunction(n => document.querySelector('#doc-title')?.textContent === n, name);
   await expectTitle('清晨.md');
   assert.equal(await page.textContent('.cm-h1'), '清晨');
+  await page.click('#font-settings');
+  await page.waitForSelector('#font-zh optgroup option', { state: 'attached' });
+  await page.selectOption('#font-zh', 'SimSun');
+  await page.click('#font-done');
+  await editing();
+  assert.equal(await page.textContent('#save-state'), '已保存');
   await command('Control+End');
   await page.keyboard.insertText('风很轻。');
   await command('Control+s');

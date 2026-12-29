@@ -1,5 +1,6 @@
 import './styles.css';
 import { createLiveEditor } from './editor';
+import { setupFonts } from './fonts';
 import { getOutline } from './document';
 import { desktop, fileRow, renderTree } from './desktop';
 import { OpenDocuments, markDirty, renderOpenFiles, type OpenDocument } from './open-documents';
@@ -31,6 +32,7 @@ const editor = createLiveEditor(host, desktop ? '' : localStorage.getItem(draftK
   updateDocument(text);
 });
 const documents = new OpenDocuments(editor, el('workspace'));
+setupFonts(editor.view);
 
 function updateDocument(text: string) {
   const { file, dirty, name: title, source } = documents.active;

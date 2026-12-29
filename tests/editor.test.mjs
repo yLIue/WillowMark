@@ -203,6 +203,47 @@ test('代码块、普通正文和源码模式不触发自动建表', async t => 
   assert.equal(await text(), '正文 |a|b|\n~~~\n|a|b|\n~~~\n|a|b|\n');
 });
 
+test('中英文与代码字体独立设置，切换主题、源码和重载后保留', async t => {
+  const { page, text, selection } = await blank(t);
+  const doc = '春天 Spring\n\n`inline`\n\n~~~js\nlet x = 1\n~~~\n\n    indented\n';
+  await page.keyboard.insertText(doc);
+  const original = await selection();
+  const fonts = () => page.locator('#font-dialog select').evaluateAll(items => items.map(i => i.value));
+  const family = selector => page.locator(selector).first().evaluate(el => getComputedStyle(el).fontFamily);
+  const defaults = Array(3).fill('Microsoft YaHei');
+  assert.deepEqual(await fonts(), defaults);
+  assert.match(await family('.cm-line'), /^"Microsoft YaHei"/);
+  assert.match(await family('.cm-codeblock'), /^"Microsoft YaHei"/);
+  await page.click('#font-settings');
+  await page.selectOption('#font-zh', 'SimSun');
+  assert.deepEqual(await fonts(), ['SimSun', ...defaults.slice(1)]);
+  assert.match(await family('.cm-line'), /SimSun/);
+  await page.selectOption('#font-en', 'Georgia');
+  await page.selectOption('#font-code', 'Consolas');
+  await page.click('#font-done');
+  await page.waitForSelector('.cm-content:focus');
+  assert.deepEqual(await selection(), original);
+  await page.selectOption('#theme-select', 'night');
+  assert.match(await family('.cm-line'), /Georgia.*SimSun/);
+  assert.match(await family('.cm-inline-code'), /^Consolas/);
+  assert.match(await family('.cm-codeblock:has-text("indented")'), /^Consolas/);
+  await page.click('#view-toggle');
+  assert.match(await family('.is-source .cm-line'), /Georgia.*SimSun/);
+  assert.match(await family('.cm-source-code:has-text("let x")'), /^Consolas/);
+  await page.reload();
+  await page.waitForSelector('.cm-inline-code');
+  assert.equal(await text(), doc);
+  assert.deepEqual(await fonts(), ['SimSun', 'Georgia', 'Consolas']);
+  assert.match(await family('.cm-codeblock'), /^Consolas/);
+  await page.click('#font-settings');
+  await page.click('#font-reset');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.cm-content:focus');
+  assert.deepEqual(await fonts(), defaults);
+  assert.match(await family('.cm-line'), /^"Microsoft YaHei"/);
+  assert.match(await family('.cm-codeblock'), /^"Microsoft YaHei"/);
+});
+
 test('编辑表格之前的段落后仍能修改原单元格', async t => {
   const { page, key, text, type } = await blank(t);
   const table = '| key | value |\n| --- | --- |\n| a | b |';
