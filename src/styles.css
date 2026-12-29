@@ -599,3 +599,47 @@ details > div { padding-left: 8px; border-left: 1px solid var(--border); margin-
 .focus #editor-wrap { margin-top: 44px; }
 html:not(.desktop) :is(#open,#save,.sidebar-foot) { display: none; }
 @media (max-width: 760px) { #blank-hint { top: 34px; left: 24px; } }
+
+/* 未保存的更改 */
+#save-dialog {
+  width: min(420px, 92vw);
+  padding: 24px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 16px 60px #101d1933, 0 3px 10px #101d1914;
+}
+#save-dialog::backdrop { background: rgb(12 23 20 / 32%); }
+.save-prompt { display: flex; gap: 14px; align-items: flex-start; }
+.save-prompt svg {
+  flex: none;
+  width: 44px;
+  padding: 10px;
+  border-radius: 11px;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg));
+}
+#save-question { margin: 0; font-size: 16px; line-height: 1.5; font-weight: 600; overflow-wrap: anywhere; }
+#save-detail { margin: 6px 0 0; font-size: 13px; line-height: 1.6; color: color-mix(in srgb, var(--muted), var(--text) 25%); }
+#save-dialog form { display: flex; gap: 10px; margin-top: 26px; }
+#save-dialog button {
+  min-width: 76px;
+  height: 34px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: transparent;
+  font-size: 13px;
+  outline-offset: 3px;
+}
+#save-dialog button:hover { background: var(--hover-bg); }
+#save-dialog [value="discard"] { margin-right: auto; border-color: transparent; color: #ae4036; }
+[data-theme="night"] #save-dialog [value="discard"] { color: #ffa69c; }
+#save-dialog [value="discard"]:hover { background: color-mix(in srgb, currentColor 9%, transparent); }
+#save-dialog [value="save"] {
+  color: var(--bg);
+  background: var(--accent);
+  border-color: transparent;
+  font-weight: 600;
+}
+#save-dialog [value="save"]:hover { background: color-mix(in srgb, var(--accent), var(--text) 16%); }
