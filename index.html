@@ -60,6 +60,23 @@
     <span id="status-words"></span><span id="status-lines"></span><span id="status-read"></span>
     <button class="link-button" id="focus" title="专注写作 (F8)">专注</button>
   </footer>
+  <dialog id="save-dialog" aria-labelledby="save-question" aria-describedby="save-detail">
+    <div class="save-prompt">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">
+        <path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5M13 3v6h6l-6-6ZM8 12h5M8 16h2"/>
+        <path d="m14 18 5.5-5.5a1.77 1.77 0 0 1 2.5 2.5l-5.5 5.5-3.5 1z"/>
+      </svg>
+      <div>
+        <h2 id="save-question">要保存对“<bdi id="save-filename"></bdi>”的更改吗？</h2>
+        <p id="save-detail">如果不保存，本次修改将会丢失。</p>
+      </div>
+    </div>
+    <form method="dialog">
+      <button value="discard">不保存</button>
+      <button value="cancel">取消</button>
+      <button value="save" autofocus>保存</button>
+    </form>
+  </dialog>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

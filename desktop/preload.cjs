@@ -5,8 +5,16 @@ contextBridge.exposeInMainWorld('willow', {
   run: (action, text, id) => ipcRenderer.invoke('workspace', action, text, id),
   children: id => ipcRenderer.invoke('children', id),
   theme: dark => ipcRenderer.send('theme', dark),
-  listen(callback) {
+  listen(callback, askToSave) {
     ipcRenderer.on('action', (_, action, id) => callback(action, id));
+    ipcRenderer.on('confirm-change', async (_, id, name) => {
+      let choice = 'cancel';
+      try {
+        choice = await askToSave(name);
+      } finally {
+        ipcRenderer.send('confirm-change', id, choice);
+      }
+    });
     ipcRenderer.send('ready');
   },
 });

@@ -62,7 +62,23 @@ function trusted(event) {
 }
 
 function bindWorkspace() {
-  const workspace = new Workspace(win, dialog);
+  // 文件操作等待用户选择时仍保持 busy，只有当前弹窗的回复可以继续操作。
+  let confirmation;
+  function askToSave(name) {
+    return new Promise(resolve => {
+      const id = randomUUID();
+      confirmation = { id, resolve };
+      win.webContents.send('confirm-change', id, name);
+    });
+  }
+  ipcMain.on('confirm-change', (event, id, choice) => {
+    if (trusted(event) && confirmation && confirmation.id === id) confirmation.resolve(choice);
+  });
+  const cancel = () => confirmation?.resolve('cancel');
+  win.webContents.on('did-start-loading', cancel);
+  win.webContents.on('render-process-gone', cancel);
+
+  const workspace = new Workspace(win, dialog, askToSave);
   let busy = false;
   ipcMain.handle('workspace', async (event, name, text, id) => {
     if (!trusted(event) || busy) throw new Error('窗口暂时不可用。');
@@ -79,6 +95,7 @@ function bindWorkspace() {
     } catch (error) {
       return { error: error.message };
     } finally {
+      confirmation = undefined;
       busy = false;
     }
   });
