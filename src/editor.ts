@@ -5,6 +5,7 @@ import {
   dropCursor,
   highlightSpecialChars,
   keymap,
+  lineNumbers,
 } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { bracketMatching, HighlightStyle, indentOnInput, syntaxHighlighting } from '@codemirror/language';
@@ -37,6 +38,7 @@ export function createLiveEditor(
     EditorView.contentAttributes.of({ 'aria-label': '实时预览编辑器' }),
   ];
   const source = [
+    lineNumbers(),
     syntaxHighlighting(HighlightStyle.define([{ tag: tags.monospace, class: 'cm-source-code' }])),
     EditorView.editorAttributes.of({ class: 'is-source' }),
     EditorView.contentAttributes.of({ 'aria-label': 'Markdown 源码', spellcheck: 'false' }),
