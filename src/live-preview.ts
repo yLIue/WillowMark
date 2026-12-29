@@ -9,8 +9,8 @@
  * 藏起标记、加大标题、给引用加边、把任务列表换成复选框。
  */
 
-import { StateField } from '@codemirror/state';
-import type { EditorState, Range } from '@codemirror/state';
+import { EditorState, StateField } from '@codemirror/state';
+import type { Range } from '@codemirror/state';
 import {
   Decoration,
   EditorView,
@@ -21,6 +21,7 @@ import type { DecorationSet } from '@codemirror/view';
 import { syntaxTree } from '@codemirror/language';
 import type { SyntaxNode } from '@lezer/common';
 import { contentRange, pendingBullet } from './writing';
+import { closingMark, fenceKeys } from './code-fences';
 
 class BulletWidget extends WidgetType {
   eq(other: WidgetType): boolean {
@@ -200,6 +201,8 @@ class TableWidget extends WidgetType {
 }
 
 const hidden = Decoration.replace({});
+const openingFence = Decoration.line({ class: 'cm-codeblock cm-code-first cm-code-fence' });
+const endingFence = Decoration.line({ class: 'cm-codeblock cm-code-last cm-code-fence' });
 
 function splitTableCells(line: string, lineStart: number): TableCell[] {
   const chunks: Array<{ raw: string; start: number }> = [];
@@ -398,16 +401,18 @@ export function buildLiveDecorations(state: EditorState): DecorationSet {
       }
 
       if (name === 'FencedCode') {
-        const [first, last] = lineNumbers(state, from, to);
-        // 只有正在打的那条围栏行才露出来；回车进了代码块 / 点进来时围栏仍然藏。
-        const fenceDraft = isDraftLine(state, from) || isDraftLine(state, to - 1);
-        for (let n = first; n <= last; n++) {
-          const line = doc.line(n);
-          let className = 'cm-codeblock';
-          if (n === first) className += ' cm-code-first';
-          if (n === last) className += ' cm-code-last';
-          if (!fenceDraft && /^\s*(```|~~~)/.test(line.text)) className += ' cm-code-fence';
-          addLine(ranges, line.from, className);
+        const first = doc.lineAt(from).number;
+        const last = doc.lineAt(to).number;
+        if (first === last || isDraftLine(state, from)) {
+          ranges.push(Decoration.mark({ class: 'cm-block-mark cm-fence-mark' }).range(from, doc.line(first).to));
+          return false;
+        }
+        ranges.push(openingFence.range(doc.line(first).from));
+        const closed = !!closingMark(node);
+        for (let n = first + 1; n <= last; n++) {
+          const start = doc.line(n).from;
+          if (closed && n === last) ranges.push(endingFence.range(start));
+          else addLine(ranges, start, n === last ? 'cm-codeblock cm-code-last' : 'cm-codeblock');
         }
         return;
       }
@@ -513,20 +518,13 @@ export function buildLiveDecorations(state: EditorState): DecorationSet {
 
       if (name === 'CodeMark') {
         const parent = node.parent;
-        if (!parent) return;
-        if (parent.name === 'FencedCode') {
-          if (!isDraftLine(state, from)) ranges.push(hidden.range(from, to));
-        } else if (parent.name === 'InlineCode') {
-          inlineMark(state, ranges, node);
-        }
+        if (parent?.name === 'FencedCode') ranges.push(hidden.range(from, to));
+        else if (parent?.name === 'InlineCode') inlineMark(state, ranges, node);
         return;
       }
 
       if (name === 'CodeInfo') {
-        const parent = node.parent;
-        if (!parent || parent.name !== 'FencedCode' || !isDraftLine(state, from)) {
-          ranges.push(hidden.range(from, to));
-        }
+        ranges.push(hidden.range(from, to));
         return;
       }
 
@@ -567,6 +565,30 @@ const livePreviewField = StateField.define<DecorationSet>({
     return decorations;
   },
   provide: (field) => EditorView.decorations.from(field),
+});
+
+// 围栏只提供上下留白。方向键经过时跳过它，避免在不可见的行上输入。
+const skipFenceLines = EditorState.transactionFilter.of(tr => {
+  if (tr.docChanged || !tr.selection || tr.selection.ranges.length !== 1 || !tr.selection.main.empty) return tr;
+  const { doc } = tr.startState;
+  const line = doc.lineAt(tr.selection.main.head);
+  const decorations = tr.startState.field(livePreviewField);
+  const isFence = (pos: number) => {
+    let found = false;
+    decorations.between(pos, pos, (from, _to, value) => {
+      if (from === pos && (value === openingFence || value === endingFence)) found = true;
+    });
+    return found;
+  };
+  if (!isFence(line.from)) return tr;
+  const direction = tr.startState.selection.main.head < line.from ? 1 : -1;
+  for (const step of [direction, -direction]) {
+    for (let n = line.number + step; n >= 1 && n <= doc.lines; n += step) {
+      const target = doc.line(n);
+      if (!isFence(target.from)) return [tr, { selection: { anchor: step > 0 ? target.from : target.to } }];
+    }
+  }
+  return tr;
 });
 
 const taskClickHandler = EditorView.domEventHandlers({
@@ -618,4 +640,4 @@ const prefixKeys = keymap.of([
   },
 ]);
 
-export const livePreview = [draftLineField, livePreviewField, taskClickHandler, prefixKeys];
+export const livePreview = [draftLineField, livePreviewField, skipFenceLines, taskClickHandler, prefixKeys, fenceKeys];
