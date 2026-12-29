@@ -124,10 +124,13 @@ const draftLineField = StateField.define<DraftLine | null>({
       });
       if (!near) return null;
       const line = tr.state.doc.lineAt(head);
-      // 改动已有标题正文时，保留已经排好的标题。只在新写前缀时进入草稿态。
-      const old = tr.startState.doc.lineAt(tr.startState.selection.main.head);
-      if (draft?.from !== old.from && old.from === line.from &&
-          /^#{1,6}[ \t]/.test(old.text) && /^#{1,6}[ \t]/.test(line.text)) return null;
+      // 退格合并两行时，原光标在下一行。按行首回溯，保留已有标题的排版。
+      const headingPrefix = /^#{1,6}[ \t]/;
+      if (headingPrefix.test(line.text)) {
+        const oldStart = tr.changes.invertedDesc.mapPos(line.from);
+        const old = tr.startState.doc.lineAt(oldStart);
+        if (old.from === oldStart && draft?.from !== oldStart && headingPrefix.test(old.text)) return null;
+      }
       return { from: line.from, to: line.to };
     }
     if (tr.selection && draft) {

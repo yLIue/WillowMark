@@ -201,6 +201,19 @@ test('编辑表格之前的段落后仍能修改原单元格', async t => {
   assert.ok((await text()).endsWith('| a | changed a\\|b |'));
 });
 
+test('从下一行退格回到标题末尾时保留标题样式', async t => {
+  const { page, type, key, text, selection } = await blank(t);
+  await type('# 123');
+  await key('Enter');
+  assert.equal(await page.textContent('.cm-h1'), '123');
+  await key('Backspace');
+  assert.equal(await text(), '# 123');
+  assert.deepEqual(await selection(), [5, 5, '']);
+  assert.deepEqual(await page.locator('.cm-h1').allTextContents(), ['123']);
+  await type('4');
+  assert.equal(await page.textContent('.cm-h1'), '1234');
+});
+
 test('行首跳过已排版的前缀，退格可以撤掉标题', async t => {
   const { page, type, key, text } = await blank(t);
   await type('# Title');
