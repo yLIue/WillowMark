@@ -191,5 +191,81 @@ test('未完成的方括号和代码块里的列表符号原样保留', async t 
   assert.equal(await page.locator('.cm-line').first().textContent(), '[note]');
   assert.equal(await page.locator('.cm-list-bullet').count(), 0);
   await key('Enter');
-  assert.equal(await text(), '[note]\n```\n- \n');
+  assert.equal(await text(), '[note]\n```\n- \n\n```\n');
+});
+
+test('围栏回车后才显示完整代码行，方向键跳过首尾围栏', async t => {
+  const { page, type, key, text, selection } = await blank(t);
+  await type('```');
+  assert.equal(await page.textContent('.cm-block-mark'), '```');
+  await type('go');
+  assert.equal(await page.textContent('.cm-block-mark'), '```go');
+  assert.equal(await page.locator('.cm-codeblock').count(), 0);
+  await key('Enter');
+  assert.equal(await text(), '```go\n\n```\n');
+  assert.deepEqual(await selection(), [6, 6, '']);
+  const body = page.locator('.cm-codeblock:not(.cm-code-fence)');
+  assert.equal(await body.count(), 1);
+  assert.ok((await body.boundingBox()).height >= 20);
+  await type('package main');
+  assert.equal(await body.textContent(), 'package main');
+  assert.deepEqual(await page.locator('.cm-code-fence').allTextContents(), ['', '']);
+  await key('ArrowDown');
+  await type('# After');
+  await key('Enter');
+  assert.equal(await text(), '```go\npackage main\n```\n# After\n');
+  assert.equal(await page.textContent('.cm-h1'), 'After');
+  await key('ArrowUp');
+  await key('ArrowUp');
+  const [cursor] = await selection();
+  assert.equal((await text()).slice(0, cursor).split('\n').length, 2);
+  await key('End');
+  await type('!');
+  assert.equal(await body.textContent(), 'package main!');
+});
+
+test('长围栏保留较短的反引号，块内快捷键退出不覆盖后文', async t => {
+  const { page, type, key, text } = await blank(t);
+  await key('Enter');
+  await type('tail');
+  await key(mod + '+Home');
+  await type('````md');
+  await key('Enter');
+  await type('```');
+  await key('Enter');
+  await type('example');
+  await key(mod + '+Enter');
+  await type('after');
+  assert.equal(await text(), '````md\n```\nexample\n````\nafter\ntail');
+  assert.deepEqual(await page.locator('.cm-codeblock:not(.cm-code-fence)').allTextContents(), ['```', 'example']);
+});
+
+test('围栏可单独撤销，源码模式只输入换行', async t => {
+  const { page, type, key, text } = await blank(t);
+  await type('~~~js');
+  await key('Enter');
+  await key(mod + '+z');
+  assert.equal(await text(), '~~~js');
+  await key('Enter');
+  await key(mod + '+Enter');
+  await type('after');
+  assert.equal(await text(), '~~~js\n\n~~~\nafter');
+  await key(mod + '+/');
+  await key('Enter');
+  await type('```');
+  await key('Enter');
+  assert.equal(await text(), '~~~js\n\n~~~\nafter\n```\n');
+  assert.equal(await page.locator('.cm-codeblock').count(), 0);
+});
+
+test('旧文档缺少闭合标记时，主动退出才补齐', async t => {
+  const { page, key, type, text } = await blank(t);
+  await page.keyboard.insertText('```go\npackage main');
+  await type('!');
+  assert.equal(await text(), '```go\npackage main!');
+  assert.equal(await page.locator('.cm-code-fence').count(), 1);
+  await key(mod + '+Enter');
+  await type('after');
+  assert.equal(await text(), '```go\npackage main!\n```\nafter');
+  assert.equal(await page.locator('.cm-code-fence').count(), 2);
 });

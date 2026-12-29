@@ -512,7 +512,8 @@ body {
 /* 正在编辑的那一行，块级标记露出来（灰一点、标题的 # 小一点）。 */
 #editor-host .cm-block-mark { color: var(--faint); font-weight: 400; font-style: italic; }
 #editor-host .cm-heading-draft { font-weight: 700; }
-#editor-host .cm-heading-mark { font-size: .95em; font-style: normal; }
+#editor-host .cm-heading-mark,
+#editor-host .cm-fence-mark { font-size: .95em; font-style: normal; }
 #editor-host .cm-inline-mark,
 #editor-host .cm-link-url {
   color: var(--faint);
