@@ -1,7 +1,8 @@
 import './styles.css';
 import { createLiveEditor } from './editor';
 import { getOutline } from './document';
-import { desktop, fileName, fileRow, renderTree } from './desktop';
+import { desktop, fileRow, renderTree } from './desktop';
+import { OpenDocuments, markDirty, renderOpenFiles, type OpenDocument } from './open-documents';
 import type { Folder } from './desktop';
 
 const el = (id: string) => document.getElementById(id)!;
@@ -13,9 +14,6 @@ const saveDialog = el('save-dialog') as HTMLDialogElement;
 const expanded = new Set<string>();
 const draftKey = 'willowmark.web.draft';
 let folder: Folder | undefined;
-let file = '';
-let saved = '';
-let source = false;
 let pending = Promise.resolve();
 let closePending = false;
 let outline = getOutline('');
@@ -23,12 +21,19 @@ let outline = getOutline('');
 root.classList.toggle('desktop', !!desktop);
 const editor = createLiveEditor(host, desktop ? '' : localStorage.getItem(draftKey) || '', text => {
   if (!desktop) localStorage.setItem(draftKey, text);
+  else {
+    const wasDirty = documents.active.dirty;
+    documents.changed(text);
+    if (wasDirty !== documents.active.dirty) {
+      markDirty(list.querySelector('.is-active .file-row')!, documents.active);
+    }
+  }
   updateDocument(text);
 });
+const documents = new OpenDocuments(editor, el('workspace'));
 
 function updateDocument(text: string) {
-  const dirty = !!desktop && text !== saved;
-  const title = fileName(file);
+  const { file, dirty, name: title, source } = documents.active;
   document.title = (dirty ? '* ' : '') + title + ' — WillowMark';
   el('doc-title').textContent = title;
   el('doc-title').title = file;
@@ -60,41 +65,97 @@ function selectTab(tab: string) {
   el('outline-panel').classList.toggle('is-hidden', tab !== 'outline');
 }
 
-function updateTree() {
-  el('folder-name').textContent = folder?.name ?? '当前文档';
-  el('refresh').hidden = !folder;
-  if (folder) {
-    renderTree(list, folder.items, () => file, id => enqueue('entry', id), expanded);
-  } else {
-    const row = fileRow(fileName(file), file);
+function updateFiles(reveal = false) {
+  if (!desktop) {
+    el('open-heading').textContent = '当前文档';
+    const row = fileRow('未命名', '');
     row.classList.add('is-active');
     row.onclick = () => editor.focus();
     list.replaceChildren(row);
-    if (desktop) {
-      const tip = document.createElement('p');
-      tip.className = 'sidebar-empty';
-      tip.textContent = '拖入文件夹，在这里浏览笔记。';
-      list.append(tip);
-    }
+    return;
+  }
+  renderOpenFiles(list, documents, enqueue);
+  if (reveal) list.querySelector('.is-active')?.scrollIntoView({ block: 'nearest' });
+  for (const row of el('folder-tree').querySelectorAll<HTMLElement>('.file-row')) {
+    row.classList.toggle('is-active', row.dataset.file === documents.active.file);
   }
 }
 
-function setSource(enabled: boolean) {
-  source = enabled;
-  editor.setSource(enabled);
+function updateTree(folder: Folder) {
+  el('folder-panel').hidden = false;
+  el('drop-hint').hidden = true;
+  el('folder-name').textContent = folder.name;
+  renderTree(el('folder-tree'), folder.items, () => documents.active.file, id => enqueue('entry', id), expanded);
+}
+
+function updateMode() {
+  const { source } = documents.active;
   el('view-toggle').textContent = source ? '实时预览' : '源码模式';
   el('view-toggle').setAttribute('aria-pressed', String(source));
   el('blank-hint').hidden = source || !!editor.getText();
 }
 
-function openDocument(path: string, text: string) {
-  file = path;
-  saved = text;
-  editor.setDoc(text);
-  if (source) setSource(false);
-  updateDocument(text);
-  updateTree();
-  el('workspace').scrollTop = 0;
+function showActive(reveal = false) {
+  updateMode();
+  updateDocument(editor.getText());
+  updateFiles(reveal);
+}
+
+async function save(doc: OpenDocument, as = false) {
+  const text = documents.getText(doc);
+  const result = await desktop!.run(as ? 'saveAs' : 'save', text, doc.id);
+  if (result.error) throw new Error(result.error);
+  if (!result.saved) return false;
+  const changed = doc.file !== result.saved;
+  documents.saved(doc, result.saved, text);
+  showActive();
+  if (changed && folder) enqueue('refresh');
+  return true;
+}
+
+async function confirmClose(doc: OpenDocument) {
+  if (!doc.dirty) return true;
+  const duplicate = documents.items.some(item => item !== doc && item.name === doc.name);
+  const choice = await askToSave(duplicate && doc.file ? doc.file : doc.name);
+  return choice === 'discard' || (choice === 'save' && await save(doc));
+}
+
+async function fileAction(action: string, id?: string) {
+  if (!desktop) return;
+  if (action === 'save' || action === 'saveAs') {
+    await save(documents.active, action === 'saveAs');
+  } else if (action === 'closeDoc') {
+    const doc = id ? documents.items.find(item => item.id === id) : documents.active;
+    if (!doc || !await confirmClose(doc)) return;
+    const result = await desktop.run('release', '', doc.id);
+    if (result.error) throw new Error(result.error);
+    documents.remove(doc);
+    showActive();
+  } else if (action === 'close') {
+    // 等所有文档都确认后再退出。中途取消时，包括选择过“不保存”的草稿都还在。
+    for (const doc of documents.items) {
+      if (!await confirmClose(doc)) return;
+    }
+    await desktop.run('close', '');
+  } else {
+    const result = await desktop.run(action, '', id);
+    if (result.opened?.length) {
+      documents.open(result.opened);
+      if (action !== 'entry') selectTab('files');
+      showActive(action !== 'entry');
+    }
+    if (result.folder) {
+      if (action !== 'refresh') {
+        expanded.clear();
+        root.classList.remove('focus');
+        el('app').classList.remove('sidebar-collapsed');
+        selectTab('files');
+      }
+      folder = result.folder;
+      updateTree(folder);
+    }
+    if (result.error) throw new Error(result.error);
+  }
 }
 
 async function perform(action: string, id?: string) {
@@ -104,39 +165,32 @@ async function perform(action: string, id?: string) {
   } else if (action === 'focus') {
     root.classList.toggle('focus');
   } else if (action === 'source') {
-    setSource(!source);
+    documents.active.source = !documents.active.source;
+    editor.setSource(documents.active.source);
+    updateMode();
   } else if (!desktop) {
     if (action === 'new') {
       if (editor.getText() && !confirm('清空当前浏览器草稿？')) return;
       localStorage.removeItem(draftKey);
-      openDocument('', '');
+      editor.setDoc('');
+      documents.active.source = false;
+      el('workspace').scrollTop = 0;
+      showActive();
+    }
+  } else if (action === 'new') {
+    documents.newDraft();
+    selectTab('files');
+    showActive(true);
+  } else if (action === 'activate') {
+    const doc = documents.items.find(item => item.id === id);
+    if (doc) {
+      documents.activate(doc);
+      showActive();
     }
   } else {
-    // 同一时刻只处理一个文件请求，防止打开对话框期间继续编辑被替换的文档。
-    const text = editor.getText();
     host.inert = true;
     try {
-      const result = await desktop.run(action, text, id);
-      if (result.error) throw new Error(result.error);
-      if (result.opened) openDocument(result.opened.file, result.opened.text);
-      if (result.folder) {
-        if (action !== 'refresh') {
-          expanded.clear();
-          root.classList.remove('focus');
-          el('app').classList.remove('sidebar-collapsed');
-          selectTab('files');
-        }
-        folder = result.folder;
-        updateTree();
-      }
-      if (result.saved) {
-        const changed = file !== result.saved;
-        file = result.saved;
-        saved = text;
-        updateDocument(text);
-        if (changed && folder) enqueue('refresh');
-        else if (changed) updateTree();
-      }
+      await fileAction(action, id);
     } finally {
       host.inert = false;
     }
@@ -184,7 +238,7 @@ for (const btn of document.querySelectorAll<HTMLElement>('.tab-button')) {
 }
 
 const shortcuts: Record<string, string> = {
-  n: 'new', o: 'open', 'shift+o': 'folder', s: 'save', 'shift+s': 'saveAs',
+  n: 'new', o: 'open', 'shift+o': 'folder', s: 'save', 'shift+s': 'saveAs', w: 'closeDoc',
   'shift+l': 'sidebar', '/': 'source',
 };
 
@@ -208,9 +262,8 @@ theme.value = localStorage.getItem('willowmark.theme') || 'classic';
 if (!theme.value) theme.value = 'classic';
 theme.onchange = setTheme;
 setTheme();
-updateTree();
-updateDocument(editor.getText());
-desktop?.listen(enqueue, askToSave);
+showActive();
+desktop?.listen(enqueue);
 editor.focus();
 
 if (import.meta.env.DEV) Object.assign(window, { __willowDev: { editor } });

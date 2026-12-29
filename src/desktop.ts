@@ -10,9 +10,15 @@ export interface Folder {
   items: Entry[];
 }
 
+export interface OpenedFile {
+  id: string;
+  file: string;
+  text?: string;
+}
+
 export interface Result {
   folder?: Folder;
-  opened?: { file: string; text: string };
+  opened?: OpenedFile[];
   saved?: string;
   error?: string;
   close?: boolean;
@@ -22,8 +28,7 @@ interface Bridge {
   menu(): void;
   run(action: string, text: string, id?: string): Promise<Result>;
   children(id: string): Promise<Entry[]>;
-  listen(callback: (action: string, id?: string) => void,
-    askToSave: (name: string) => Promise<string>): void;
+  listen(callback: (action: string, id?: string) => void): void;
   theme(dark: boolean): void;
 }
 

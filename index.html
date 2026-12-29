@@ -34,10 +34,15 @@
         <button class="tab-button" data-tab="outline" role="tab" aria-selected="false">大纲</button>
       </div>
       <section id="files-panel" class="sidebar-panel" aria-label="文件列表">
-        <div class="root"><span id="folder-name">工作区</span>
-          <button class="icon-button" id="refresh" title="刷新文件列表" aria-label="刷新文件列表" hidden><svg viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0 0 5M20 4v6h-6"/></svg></button>
+        <div class="root" id="open-heading">已打开</div>
+        <div id="file-list" aria-labelledby="open-heading"></div>
+        <p id="drop-hint" class="sidebar-empty">拖入文件或文件夹即可打开</p>
+        <div id="folder-panel" hidden>
+          <div class="root"><span id="folder-name"></span>
+            <button class="icon-button" id="refresh" title="刷新文件列表" aria-label="刷新文件列表"><svg viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0 0 5M20 4v6h-6"/></svg></button>
+          </div>
+          <div id="folder-tree"></div>
         </div>
-        <div id="file-list"></div>
       </section>
       <section id="outline-panel" class="sidebar-panel is-hidden" aria-label="文章大纲">
         <div id="outline-list"></div>

@@ -20,8 +20,9 @@ function requestOpen(file) {
 }
 
 function commandLine(argv, cwd) {
-  const arg = argv.slice(app.isPackaged ? 1 : 2).find(a => !a.startsWith('-'));
-  if (arg) requestOpen(path.resolve(cwd, arg));
+  for (const arg of argv.slice(app.isPackaged ? 1 : 2)) {
+    if (!arg.startsWith('-')) requestOpen(path.resolve(cwd, arg));
+  }
 }
 
 function menu() {
@@ -31,6 +32,7 @@ function menu() {
       item('新建', 'CmdOrCtrl+N', 'new'), item('打开文件…', 'CmdOrCtrl+O', 'open'),
       item('打开文件夹…', 'CmdOrCtrl+Shift+O', 'folder'), { type: 'separator' },
       item('保存', 'CmdOrCtrl+S', 'save'), item('另存为…', 'CmdOrCtrl+Shift+S', 'saveAs'),
+      item('关闭当前文件', 'CmdOrCtrl+W', 'closeDoc'),
       { type: 'separator' }, { label: '退出', role: 'close' },
     ] },
     { label: '编辑(&E)', submenu: [
@@ -62,23 +64,7 @@ function trusted(event) {
 }
 
 function bindWorkspace() {
-  // 文件操作等待用户选择时仍保持 busy，只有当前弹窗的回复可以继续操作。
-  let confirmation;
-  function askToSave(name) {
-    return new Promise(resolve => {
-      const id = randomUUID();
-      confirmation = { id, resolve };
-      win.webContents.send('confirm-change', id, name);
-    });
-  }
-  ipcMain.on('confirm-change', (event, id, choice) => {
-    if (trusted(event) && confirmation && confirmation.id === id) confirmation.resolve(choice);
-  });
-  const cancel = () => confirmation?.resolve('cancel');
-  win.webContents.on('did-start-loading', cancel);
-  win.webContents.on('render-process-gone', cancel);
-
-  const workspace = new Workspace(win, dialog, askToSave);
+  const workspace = new Workspace(win, dialog);
   let busy = false;
   ipcMain.handle('workspace', async (event, name, text, id) => {
     if (!trusted(event) || busy) throw new Error('窗口暂时不可用。');
@@ -95,7 +81,6 @@ function bindWorkspace() {
     } catch (error) {
       return { error: error.message };
     } finally {
-      confirmation = undefined;
       busy = false;
     }
   });

@@ -589,6 +589,25 @@ button svg { width: 17px; height: 17px; stroke: currentColor; stroke-width: 1.65
 #folder-name, .file-row, summary, #doc-path { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 summary, .file-row { font-size: 13px; cursor: pointer; padding: 8px 10px; border-radius: 5px; }
 .file-row::before { content: ""; display: inline-block; width: 9px; height: 12px; border: 1px solid currentColor; border-radius: 2px; margin-right: 10px; opacity: .65; vertical-align: -2px; }
+#folder-panel { margin-top: 12px; border-top: 1px solid var(--border); }
+.open-file { display: flex; align-items: center; border-radius: 5px; padding-right: 4px; }
+.open-file:hover, .open-file.is-active { background: var(--hover-bg); }
+.open-file.is-active .file-row { color: var(--accent); font-weight: 600; }
+.open-file .file-row { display: flex; align-items: center; min-width: 0; }
+.open-file .file-row::before { flex-shrink: 0; }
+.open-file .file-row span { overflow: hidden; text-overflow: ellipsis; }
+.open-file .dirty::after {
+  content: "";
+  flex: 0 0 7px;
+  height: 7px;
+  margin-left: 7px;
+  border-radius: 50%;
+  background: #c78b41;
+}
+.close-file { flex: 0 0 23px; height: 23px; opacity: 0; font-size: 17px; }
+.open-file:is(:hover, :focus-within, .is-active) .close-file { opacity: 1; }
+.close-file:hover { background: var(--bg); }
+html:not(.desktop) #drop-hint { display: none; }
 details > div { padding-left: 8px; border-left: 1px solid var(--border); margin-left: 12px; }
 #editor-wrap { position: relative; }
 #blank-hint { pointer-events: none; position: absolute; top: 44px; left: 50px; color: var(--faint); font-size: 16px; }

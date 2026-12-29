@@ -5,16 +5,8 @@ contextBridge.exposeInMainWorld('willow', {
   run: (action, text, id) => ipcRenderer.invoke('workspace', action, text, id),
   children: id => ipcRenderer.invoke('children', id),
   theme: dark => ipcRenderer.send('theme', dark),
-  listen(callback, askToSave) {
+  listen(callback) {
     ipcRenderer.on('action', (_, action, id) => callback(action, id));
-    ipcRenderer.on('confirm-change', async (_, id, name) => {
-      let choice = 'cancel';
-      try {
-        choice = await askToSave(name);
-      } finally {
-        ipcRenderer.send('confirm-change', id, choice);
-      }
-    });
     ipcRenderer.send('ready');
   },
 });
@@ -27,6 +19,8 @@ window.addEventListener('drop', event => {
   event.preventDefault();
   event.stopImmediatePropagation();
   if (!event.isTrusted) return;
-  const file = webUtils.getPathForFile(event.dataTransfer.files[0]);
-  if (file) ipcRenderer.send('drop', file);
+  for (const item of event.dataTransfer.files) {
+    const file = webUtils.getPathForFile(item);
+    if (file) ipcRenderer.send('drop', file);
+  }
 }, true);
