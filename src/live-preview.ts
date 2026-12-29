@@ -397,7 +397,7 @@ export function buildLiveDecorations(state: EditorState): DecorationSet {
         return;
       }
 
-      if (name === 'FencedCode') {
+      if (name === 'FencedCode' || name === 'CodeBlock') {
         const [first, last] = lineNumbers(state, from, to);
         // 只有正在打的那条围栏行才露出来；回车进了代码块 / 点进来时围栏仍然藏。
         const fenceDraft = isDraftLine(state, from) || isDraftLine(state, to - 1);
@@ -406,7 +406,7 @@ export function buildLiveDecorations(state: EditorState): DecorationSet {
           let className = 'cm-codeblock';
           if (n === first) className += ' cm-code-first';
           if (n === last) className += ' cm-code-last';
-          if (!fenceDraft && /^\s*(```|~~~)/.test(line.text)) className += ' cm-code-fence';
+          if (name === 'FencedCode' && !fenceDraft && /^\s*(```|~~~)/.test(line.text)) className += ' cm-code-fence';
           addLine(ranges, line.from, className);
         }
         return;

@@ -120,7 +120,10 @@ function launch() {
   bindWorkspace();
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', event => event.preventDefault());
-  win.webContents.session.setPermissionRequestHandler((_wc, _permission, cb) => cb(false));
+  win.webContents.session.setPermissionRequestHandler((contents, permission, respond, details) => {
+    respond(permission === 'local-fonts' && contents === win.webContents &&
+      details.isMainFrame && details.requestingUrl === pathToFileURL(entry).href);
+  });
   win.on('close', event => {
     if (!allowClose && ready && !win.webContents.isCrashed()) {
       event.preventDefault();

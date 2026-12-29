@@ -16,6 +16,7 @@
     <span class="titlebar-spacer"></span>
     <button id="save" class="tool" title="保存 (Ctrl+S)">保存</button>
     <button id="view-toggle" class="tool" title="切换源码模式 (Ctrl+/)">源码模式</button>
+    <button id="font-settings" class="tool" aria-haspopup="dialog" title="编辑器字体">字体</button>
     <label class="theme-picker">
       <select id="theme-select" aria-label="切换主题">
         <option value="classic">经典</option><option value="github">GitHub</option>
@@ -23,6 +24,22 @@
       </select>
     </label>
   </header>
+  <dialog id="font-dialog" aria-labelledby="font-title">
+    <h2 id="font-title">编辑器字体</h2>
+    <button id="font-local" class="tool" hidden>列出本机字体</button>
+    <label>中文正文<select id="font-zh"></select></label>
+    <label>英文正文<select id="font-en"></select></label>
+    <label>代码块<select id="font-code" aria-describedby="font-code-hint"></select></label>
+    <span id="font-code-hint">同时用于行内代码</span>
+    <div class="font-sample">
+      窗外的柳树 · Willow in spring
+      <code>const season = "春天";</code>
+    </div>
+    <div class="font-actions">
+      <button class="tool" id="font-reset">恢复默认</button>
+      <button class="tool" id="font-done">完成</button>
+    </div>
+  </dialog>
   <div id="app">
     <aside id="sidebar" aria-label="侧栏">
       <nav class="actions">

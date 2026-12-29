@@ -1,5 +1,6 @@
 import './styles.css';
 import { createLiveEditor } from './editor';
+import { setupFonts } from './fonts';
 import { getStats, getOutline } from './document';
 import { desktop, fileName, fileRow, renderTree } from './desktop';
 import type { Folder } from './desktop';
@@ -23,6 +24,7 @@ const editor = createLiveEditor(host, desktop ? '' : localStorage.getItem(draftK
   if (!desktop) localStorage.setItem(draftKey, text);
   updateDocument(text);
 });
+setupFonts(editor.view);
 
 function updateDocument(text: string) {
   const dirty = !!desktop && text !== saved;
