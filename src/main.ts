@@ -190,7 +190,8 @@ const shortcuts: Record<string, string> = {
 
 document.addEventListener('keydown', event => {
   if (saveDialog.open || event.isComposing || event.defaultPrevented || event.altKey) return;
-  const key = event.key.toLowerCase();
+  // 输入法或键盘布局可能让斜杠键返回其他字符。
+  const key = event.code === 'Slash' || event.code === 'NumpadDivide' ? '/' : event.key.toLowerCase();
   let action: string | undefined;
   if (event.ctrlKey || event.metaKey) {
     action = shortcuts[(event.shiftKey ? 'shift+' : '') + key];
