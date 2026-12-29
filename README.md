@@ -48,6 +48,16 @@
 
 支持 UTF-8 的 md、markdown、mdown、mkd 和 txt，单文件上限 32 MB。读取时保留 BOM 信息。有修改时使用原文首个换行符作为全文换行格式。文件树略过点开头的目录和文件和 node_modules。
 
+## 文档版本（桌面端）
+
+点「已打开」中文件名旁 × 右边的历史图标，打开右侧版本管理。新文档要先保存到磁盘。点击「保存快照」记录编辑器里的完整内容，包括还没写入文件的修改。可以随时修改快照的标题和说明。
+
+点击快照即可切换对照，正文保持不变。编辑器右边的绿条表示增加较多或等长替换，红条表示删除较多，灰条表示只改了空白或换行。悬停查看改动，点击定位，也可以用面板的上下箭头逐处跳转。底栏显示当前非空白字符数（含 Markdown 标记）和相对所选快照的增减。
+
+点击「回退」并确认，快照会替换编辑器内容。可以用 Ctrl+Z 撤销，按 Ctrl+S 才会写回文件。回退会保留所有快照。
+
+首次创建快照时，WillowMark 在打开的文件夹根目录创建 `.wm`。单独打开文件时默认使用文件所在目录，已有历史会优先复用。每篇文档按相对路径分目录保存，另存为新路径会有独立历史。快照以明文保存在本地，备份时记得带上 `.wm`，分享文件夹前也请检查里面是否有旧稿。
+
 ## 开发
 
 建议使用 Node.js 24、npm 和本机 Chrome。首次下载 Electron 与打包工具需要联网。
@@ -73,6 +83,10 @@ npm run package
 | desktop/preload.cjs | 隔离的窗口通信接口和文件拖放 |
 | desktop/workspace.cjs | 打开、切换、保存与冲突处理 |
 | desktop/files.cjs | 编码、磁盘写入和目录枚举 |
+| desktop/versions.cjs | 按文档路径读写快照正文和元数据 |
+| src/versions.ts | 版本面板、选择对照和回退 |
+| src/comparison/diff.ts | `compareTexts(previous, current)` 比较任意两段文本，`compareCounts(previous, current, count)` 接受自定义计数函数 |
+| src/comparison/rail.ts | 差异条、悬停预览与定位 |
 | src/open-documents.ts | 已打开的文档、编辑状态和文件列表 |
 | src/main.ts、src/desktop.ts | 界面操作、桌面通信和文件树 |
 | src/editor.ts、src/live-preview.ts、src/writing.ts | 编辑器、预览、快捷键 |

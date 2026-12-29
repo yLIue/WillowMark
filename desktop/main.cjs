@@ -66,13 +66,13 @@ function trusted(event) {
 function bindWorkspace() {
   const workspace = new Workspace(win, dialog);
   let busy = false;
-  ipcMain.handle('workspace', async (event, name, text, id) => {
+  ipcMain.handle('workspace', async (event, name, text, id, request) => {
     if (!trusted(event) || busy) throw new Error('窗口暂时不可用。');
     busy = true;
     try {
       const file = pending.get(id);
       if (name === 'external') pending.delete(id);
-      const result = await workspace.run(name, text, id, file);
+      const result = await workspace.run(name, text, id, file, request);
       if (result.close) {
         allowClose = true;
         setImmediate(() => win.close());

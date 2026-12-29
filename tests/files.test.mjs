@@ -12,6 +12,59 @@ async function fixture(t) {
   return { root, file: path.join(root, '笔记 01.md') };
 }
 
+test('同名文件共用根目录但历史独立，重开、改说明、另存和关闭', async t => {
+  const { root, file } = await fixture(t);
+  const other = path.join(root, '章节', path.basename(file));
+  const target = path.join(root, '另存.md');
+  await mkdir(path.dirname(other));
+  await Promise.all([file, other].map(name => writeFile(name, '磁盘内容')));
+  const ws = new Workspace(null, { showSaveDialog: async () => ({ filePath: target }) });
+  await ws.tree.open(root);
+  const { opened: [a, b] } = await ws.open([file, other]);
+  const run = (doc, action, fields, text = '') =>
+    ws.run('version', text, doc.id, undefined, { action, ...fields });
+  const fields = { title: '初稿', description: '第一行\n第二行' };
+  assert.deepEqual((await run(a, 'list')).snapshots, []);
+  assert.deepEqual((await readdir(root)).sort(), [path.basename(file), '章节'].sort());
+  await run(a, 'create', fields, '');
+  const { snapshot } = await run(b, 'create', fields, '未保存内容');
+  assert.equal((await readdir(path.join(root, '.wm'))).length, 2);
+  assert.deepEqual(await readdir(path.dirname(other)), [path.basename(other)]);
+  assert.equal((await ws.tree.children('root')).length, 2);
+  assert.equal(await readFile(other, 'utf8'), '磁盘内容');
+  await assert.rejects(run(a, 'read', snapshot));
+  await assert.rejects(run(b, 'read', { id: '../章节' }), /无效/);
+  await assert.rejects(run(b, 'create', { ...fields, title: ' ' }), /标题/);
+  await run(b, 'edit', { ...snapshot, title: '新标题', description: '新说明' });
+  const reopened = new Workspace(null, {});
+  const { opened: [entry] } = await reopened.open([other]);
+  const query = input => reopened.run('version', '', entry.id, undefined, input);
+  assert.deepEqual((await query({ action: 'list' })).snapshots, [{ ...snapshot, title: '新标题', description: '新说明' }]);
+  assert.equal((await query({ action: 'read', id: snapshot.id })).content, '未保存内容');
+  await ws.save(b.id, '另存', true);
+  assert.deepEqual((await run(b, 'list')).snapshots, []);
+  await ws.run('release', '', b.id);
+  await assert.rejects(run(b, 'list'), /保存文档/);
+});
+
+test('单个快照损坏不影响其他版本，空文档也可回读', async t => {
+  const { root, file } = await fixture(t);
+  await writeFile(file, '磁盘原文');
+  const ws = new Workspace(null, {});
+  const { opened: [{ id }] } = await ws.open([file]);
+  const run = request => ws.run('version', '', id, undefined, request);
+  const create = title => run({ action: 'create', title, description: '' });
+  const { snapshot: first } = await create('初稿');
+  const { snapshot: second } = await create('空白页');
+  const base = path.join(root, '.wm');
+  const [dir] = await readdir(base);
+  await writeFile(path.join(base, dir, first.id + '.json'), '{');
+  assert.deepEqual(await run({ action: 'list' }), { snapshots: [second], damaged: 1 });
+  assert.equal((await run({ action: 'read', id: second.id })).content, '');
+  await assert.rejects(run({ action: 'read', id: first.id }));
+  assert.equal(await readFile(file, 'utf8'), '磁盘原文');
+});
+
 test('保留 BOM 和 CRLF，写入冲突不覆盖原文也不留下临时文件', async t => {
   const { root, file } = await fixture(t);
   await writeFile(file, '\ufeff一\r\n二\r\n');

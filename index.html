@@ -75,12 +75,48 @@
         <div id="blank-hint">开始写作…</div>
       </div>
     </main>
+    <div id="change-rail" aria-label="文档差异" hidden></div>
+    <aside id="versions" aria-label="版本管理" hidden>
+      <div class="version-header">
+        <h2>版本管理</h2>
+        <button class="icon-button" id="version-close" aria-label="关闭版本管理">×</button>
+      </div>
+      <div id="version-file"></div>
+      <button id="snapshot-create" class="tool">保存快照</button>
+      <div id="comparison" hidden>
+        <div class="comparison-heading">
+          <span id="change-count"></span>
+          <button class="icon-button" id="change-prev" aria-label="上一处差异" title="上一处差异"><svg viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></button>
+          <button class="icon-button" id="change-next" aria-label="下一处差异" title="下一处差异"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+        </div>
+        <div class="change-legend"><span class="addition">增加</span><span class="deletion">删除</span><span class="whitespace">空白</span></div>
+      </div>
+      <div id="version-heading">快照历史</div>
+      <div id="version-notice" role="status"></div>
+      <div id="version-list" aria-labelledby="version-heading"></div>
+    </aside>
   </div>
+  <div id="change-tooltip" role="tooltip" hidden></div>
   <footer id="statusbar">
     <span id="save-state"></span>
     <span class="status-spacer" id="doc-path"></span>
+    <span id="version-count" title="去除空白后的字符数，含 Markdown 标记" hidden><span></span> <b></b></span>
     <button class="link-button" id="focus" title="专注写作 (F8)">专注</button>
   </footer>
+  <dialog id="version-dialog" aria-labelledby="version-question">
+    <form method="dialog">
+      <h2 id="version-question"></h2>
+      <div id="snapshot-fields">
+        <label>标题<input id="snapshot-title" maxlength="120" placeholder="给这次修改起个名字" required></label>
+        <label>说明<textarea id="snapshot-description" rows="4" maxlength="4000" placeholder="记录改动或想法（可选）"></textarea></label>
+      </div>
+      <p id="version-detail"></p>
+      <div class="version-actions">
+        <button class="tool" id="version-accept" value="accept"></button>
+        <button class="tool" value="cancel" formnovalidate>取消</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="save-dialog" aria-labelledby="save-question" aria-describedby="save-detail">
     <div class="save-prompt">
       <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">

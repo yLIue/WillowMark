@@ -2,6 +2,7 @@ const path = require('node:path');
 const fs = require('node:fs/promises');
 const { randomUUID } = require('node:crypto');
 const { blank, extensions, readDocument, saveDocument, FolderTree } = require('./files.cjs');
+const { versions } = require('./versions.cjs');
 
 const filters = [
   { name: 'Markdown', extensions: extensions.filter(ext => ext !== 'txt') },
@@ -89,8 +90,11 @@ class Workspace {
     return { saved: file };
   }
 
-  async run(action, text, id, external) {
+  async run(action, text, id, external, request) {
     if (typeof text !== 'string') throw new Error('无效的文档内容。');
+    if (action === 'version') {
+      return versions(this.documents.get(id)?.file, this.tree.root, request, text);
+    }
     if (action === 'save' || action === 'saveAs') {
       return this.save(id, text, action === 'saveAs');
     }

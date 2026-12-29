@@ -117,7 +117,14 @@ export function renderOpenFiles(list: HTMLElement, documents: OpenDocuments,
     close.setAttribute('aria-label', close.title);
     close.textContent = '×';
     close.onclick = () => enqueue('closeDoc', doc.id);
-    row.append(button, close);
+    const versions = document.createElement('button');
+    versions.className = 'icon-button version-file';
+    versions.title = '版本管理 · ' + doc.name;
+    versions.setAttribute('aria-label', versions.title);
+    versions.setAttribute('aria-controls', 'versions');
+    versions.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2"/></svg>';
+    versions.onclick = () => enqueue('versions', doc.id);
+    row.append(button, close, versions);
     return row;
   });
   list.replaceChildren(...rows);
