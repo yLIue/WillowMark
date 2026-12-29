@@ -1,19 +1,5 @@
 interface OutlineItem { level: number; text: string; pos: number }
 
-export function getStats(text: string): { words: number; lines: number; minutes: number } {
-  const plain = text
-    .replace(/```[\s\S]*?```/g, ' ')
-    .replace(/[#>*`_\-[\]()!|~]/g, ' ');
-  const cjk = (plain.match(/[\u3400-\u9fff]/g) || []).length;
-  const latin = (plain.match(/[A-Za-z0-9]+/g) || []).length;
-  const words = cjk + latin;
-  return {
-    words,
-    lines: text.split('\n').length,
-    minutes: Math.max(1, Math.ceil(words / 400)),
-  };
-}
-
 export function getOutline(text: string): OutlineItem[] {
   const items: OutlineItem[] = [];
   let offset = 0;
