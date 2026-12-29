@@ -98,6 +98,21 @@ test('中文正文、任务框与有序列表可以继续输入', async t => {
   assert.ok((await text()).endsWith('1. first\n2. '));
 });
 
+test('Ctrl+/ 兼容主键盘和小键盘的斜杠键，长按只切换一次', async t => {
+  const { page, key, text } = await blank(t);
+  await key('/');
+  const editor = page.locator('.cm-content');
+  const toggle = page.locator('#view-toggle');
+  const slash = { key: '／', code: 'Slash', ctrlKey: true };
+  await editor.dispatchEvent('keydown', slash);
+  assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+  await editor.dispatchEvent('keydown', { ...slash, repeat: true });
+  assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+  await editor.dispatchEvent('keydown', { key: 'Divide', code: 'NumpadDivide', ctrlKey: true });
+  assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
+  assert.equal(await text(), '/');
+});
+
 test('源码切换保留选区、编辑历史和持久化原文', async t => {
   const { page, key, type, selection, text } = await blank(t);
   await type('## C#');
