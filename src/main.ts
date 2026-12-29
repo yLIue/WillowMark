@@ -9,6 +9,7 @@ const theme = el('theme-select') as HTMLSelectElement;
 const host = el('editor-host');
 const root = document.documentElement;
 const list = el('file-list');
+const saveDialog = el('save-dialog') as HTMLDialogElement;
 const expanded = new Set<string>();
 const draftKey = 'willowmark.web.draft';
 let folder: Folder | undefined;
@@ -16,6 +17,7 @@ let file = '';
 let saved = '';
 let source = false;
 let pending = Promise.resolve();
+let closePending = false;
 let outline = getOutline('');
 
 root.classList.toggle('desktop', !!desktop);
@@ -146,10 +148,27 @@ async function perform(action: string, id?: string) {
   editor.focus();
 }
 
+function askToSave(name: string) {
+  el('save-filename').textContent = name;
+  // Esc 关闭时不会更新 returnValue，不能沿用上次的选择。
+  saveDialog.returnValue = 'cancel';
+  saveDialog.showModal();
+  return new Promise<string>(resolve => {
+    saveDialog.addEventListener('close', () => resolve(saveDialog.returnValue), { once: true });
+  });
+}
+
 function enqueue(action: string, id?: string) {
+  if (saveDialog.open && action !== 'external') return;
+  if (action === 'close') {
+    if (closePending) return;
+    closePending = true;
+  }
   pending = pending.then(() => perform(action, id)).catch(error => {
     alert(error.message);
     editor.focus();
+  }).finally(() => {
+    if (action === 'close') closePending = false;
   });
 }
 
@@ -174,7 +193,7 @@ const shortcuts: Record<string, string> = {
 };
 
 document.addEventListener('keydown', event => {
-  if (event.isComposing || event.defaultPrevented || event.altKey) return;
+  if (saveDialog.open || event.isComposing || event.defaultPrevented || event.altKey) return;
   const key = event.key.toLowerCase();
   let action: string | undefined;
   if (event.ctrlKey || event.metaKey) {
@@ -194,7 +213,7 @@ theme.onchange = setTheme;
 setTheme();
 updateTree();
 updateDocument(editor.getText());
-desktop?.listen(enqueue);
+desktop?.listen(enqueue, askToSave);
 editor.focus();
 
 if (import.meta.env.DEV) Object.assign(window, { __willowDev: { editor } });

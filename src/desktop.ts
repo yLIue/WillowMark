@@ -22,7 +22,8 @@ interface Bridge {
   menu(): void;
   run(action: string, text: string, id?: string): Promise<Result>;
   children(id: string): Promise<Entry[]>;
-  listen(callback: (action: string, id?: string) => void): void;
+  listen(callback: (action: string, id?: string) => void,
+    askToSave: (name: string) => Promise<string>): void;
   theme(dark: boolean): void;
 }
 

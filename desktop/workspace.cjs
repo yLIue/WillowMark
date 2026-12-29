@@ -11,9 +11,10 @@ class Workspace {
   doc = blank();
   tree = new FolderTree();
 
-  constructor(win, dialog) {
+  constructor(win, dialog, askToSave) {
     this.win = win;
     this.dialog = dialog;
+    this.askToSave = askToSave;
   }
 
   async pick(folder) {
@@ -52,13 +53,9 @@ class Workspace {
 
   async confirmChange(text) {
     if (text === this.doc.text) return true;
-    const { response } = await this.dialog.showMessageBox(this.win, {
-      type: 'question', title: 'WillowMark',
-      message: '保存对“' + (path.basename(this.doc.file) || '未命名') + '”的更改吗？',
-      detail: '选择不保存会丢失本次修改。', buttons: ['保存', '取消', '不保存'],
-      defaultId: 0, cancelId: 1,
-    });
-    return response === 2 || (response === 0 && await this.save(text));
+    const choice = await this.askToSave(path.basename(this.doc.file) || '未命名');
+    if (choice === 'save') return this.save(text);
+    return choice === 'discard';
   }
 
   async run(action, text, id, external) {
