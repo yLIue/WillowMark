@@ -62,8 +62,10 @@ test('Windows 客户端打开、保存、切换、取消、解决冲突、另存
   await page.click('#new-doc');
   await prompt.waitFor();
   assert.equal(await prompt.locator('bdi').textContent(), '一场雨.md');
+  await command('Control+/');
   await choose('取消');
   await editing();
+  assert.equal(await page.locator('.is-source').count(), 0);
   await expectTitle('一场雨.md');
   await writeFile(other, 'external change');
   await page.click('#save');
