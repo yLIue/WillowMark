@@ -16,7 +16,24 @@ export interface OpenedFile {
   text?: string;
 }
 
+export interface Snapshot {
+  id: string;
+  title: string;
+  description: string;
+  created: number;
+}
+
+export type VersionRequest =
+  | { action: 'list' }
+  | { action: 'read'; id: string }
+  | ({ action: 'create' } & Pick<Snapshot, 'title' | 'description'>)
+  | ({ action: 'edit' } & Omit<Snapshot, 'created'>);
+
 export interface Result {
+  snapshots?: Snapshot[];
+  damaged?: number;
+  snapshot?: Snapshot;
+  content?: string;
   folder?: Folder;
   opened?: OpenedFile[];
   saved?: string;
@@ -26,7 +43,7 @@ export interface Result {
 
 interface Bridge {
   menu(): void;
-  run(action: string, text: string, id?: string): Promise<Result>;
+  run(action: string, text: string, id?: string, request?: VersionRequest): Promise<Result>;
   children(id: string): Promise<Entry[]>;
   listen(callback: (action: string, id?: string) => void): void;
   theme(dark: boolean): void;
