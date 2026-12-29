@@ -124,6 +124,70 @@ test('源码切换保留选区、编辑历史和持久化原文', async t => {
   assert.equal(await page.textContent('.cm-h2'), 'aC#');
 });
 
+test('表头回车建表并进入第一格，Ctrl+Enter 在当前行下方同列继续输入', async t => {
+  const { page, key, text } = await blank(t);
+  await page.keyboard.insertText('|你好|不是|');
+  await key('Enter');
+  const cells = page.locator('.cm-table-cell');
+  assert.equal(await cells.count(), 4);
+  const header = '|你好|不是|\n| --- | --- |';
+  assert.equal(await text(), header + '\n|  |  |');
+  await page.keyboard.insertText('甲');
+  await key('Tab');
+  await page.keyboard.insertText('乙');
+  await key('Control+Enter');
+  await page.keyboard.insertText('丙');
+  assert.equal(await text(), header + '\n| 甲 | 乙 |\n|  | 丙 |');
+  await cells.first().focus();
+  await key('Control+Enter');
+  await page.keyboard.insertText('前');
+  assert.equal(await text(), header + '\n| 前 |  |\n| 甲 | 乙 |\n|  | 丙 |');
+});
+
+test('Shift+Enter 在光标处换行，源码和预览切换后保留多行内容', async t => {
+  const { page, key, text } = await blank(t);
+  const table = '| A | B |\n| --- | --- |\n| 甲乙 | b |';
+  await page.keyboard.insertText(table);
+  const cell = page.locator('tbody .cm-table-cell').first();
+  await cell.focus();
+  const height = (await cell.boundingBox()).height;
+  await key('Home');
+  await key('ArrowRight');
+  await key('Shift+Enter');
+  await key('End');
+  await key('Shift+Enter');
+  assert.equal(await text(), table.replace('甲乙', '甲<br>乙<br>'));
+  await page.keyboard.insertText('丙');
+  await key(mod + '+/');
+  await key(mod + '+/');
+  assert.equal(await cell.inputValue(), '甲\n乙\n丙');
+  assert.ok((await cell.boundingBox()).height > height * 2);
+  assert.equal(await text(), table.replace('甲乙', '甲<br>乙<br>丙'));
+});
+
+test('建表保留相邻正文，转义竖线不增加列数', async t => {
+  const { page, key, text } = await blank(t);
+  await page.keyboard.insertText('前文\n|A\\|B|C\\\\|D|\n后文');
+  await key('ArrowUp');
+  await key('End');
+  await key('Enter');
+  assert.equal(await page.locator('.cm-table-cell').count(), 6);
+  assert.equal(await text(), '前文\n\n|A\\|B|C\\\\|D|\n| --- | --- | --- |\n|  |  |  |\n\n后文');
+});
+
+test('代码块、普通正文和源码模式不触发自动建表', async t => {
+  const { page, key, text } = await blank(t);
+  await page.keyboard.insertText('正文 |a|b|');
+  await key('Enter');
+  await page.keyboard.insertText('~~~\n|a|b|');
+  await key('Enter');
+  await page.keyboard.insertText('~~~\n');
+  await key(mod + '+/');
+  await page.keyboard.insertText('|a|b|');
+  await key('Enter');
+  assert.equal(await text(), '正文 |a|b|\n~~~\n|a|b|\n~~~\n|a|b|\n');
+});
+
 test('编辑表格之前的段落后仍能修改原单元格', async t => {
   const { page, key, text, type } = await blank(t);
   const table = '| key | value |\n| --- | --- |\n| a | b |';

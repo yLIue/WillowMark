@@ -489,8 +489,11 @@ body {
 }
 #editor-host .cm-table-widget th { background: var(--code-bg); font-weight: 600; }
 
-#editor-host .cm-table-widget input.cm-table-cell {
+#editor-host .cm-table-widget textarea.cm-table-cell {
   display: block;
+  field-sizing: content;
+  resize: none;
+  overflow: hidden;
   width: 100%;
   min-width: 4ch;
   margin: 0;

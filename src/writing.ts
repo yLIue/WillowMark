@@ -6,6 +6,7 @@ import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
 import { syntaxTree } from '@codemirror/language';
 import type { SyntaxNode } from '@lezer/common';
 import { deleteMarkupBackward, insertNewlineContinueMarkupCommand } from '@codemirror/lang-markdown';
+import { createTable } from './table';
 
 // 正文下方刚输入的「- 空格」可能被解析成 Setext 下划线，其他符号则可能仍属于上一段。
 export function pendingBullet(state: EditorState, pos: number): number | null {
@@ -109,6 +110,7 @@ export const writingKeys = [
     { key: 'Mod-e', run: format('InlineCode', '`') },
     { key: 'Mod-Shift-x', run: format('Strikethrough', '~~') },
     { key: 'Mod-k', run: insertLink },
+    { key: 'Enter', run: createTable },
     { key: 'Enter', run: exitPendingBullet },
     { key: 'Enter', run: insertNewlineContinueMarkupCommand({ nonTightLists: false }) },
     ...closeBracketsKeymap,
