@@ -98,6 +98,16 @@ export class OpenDocuments {
   }
 }
 
+function fileActionButton(className: string, title: string, icon: string, onClick: () => void) {
+  const button = document.createElement('button');
+  button.className = 'icon-button ' + className;
+  button.title = title;
+  button.setAttribute('aria-label', title);
+  button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg>`;
+  button.onclick = onClick;
+  return button;
+}
+
 export function renderOpenFiles(list: HTMLElement, documents: OpenDocuments,
   enqueue: (action: string, id: string) => void) {
   const rows = documents.items.map(doc => {
@@ -111,19 +121,13 @@ export function renderOpenFiles(list: HTMLElement, documents: OpenDocuments,
     button.setAttribute('aria-current', String(doc === documents.active));
     button.onclick = () => enqueue('activate', doc.id);
     markDirty(button, doc);
-    const close = document.createElement('button');
-    close.className = 'icon-button close-file';
-    close.title = '关闭 ' + doc.name;
-    close.setAttribute('aria-label', close.title);
-    close.textContent = '×';
-    close.onclick = () => enqueue('closeDoc', doc.id);
-    const versions = document.createElement('button');
-    versions.className = 'icon-button version-file';
-    versions.title = '版本管理 · ' + doc.name;
-    versions.setAttribute('aria-label', versions.title);
+    const close = fileActionButton('close-file', '关闭 ' + doc.name,
+      '<path d="M6 6l12 12M18 6 6 18"/>', () => enqueue('closeDoc', doc.id));
+    const versions = fileActionButton('version-file', '版本管理 · ' + doc.name,
+      '<path d="M7 7v10c0-5 10-1 10-7"/><circle cx="7" cy="4.5" r="2.5"/>' +
+      '<circle cx="7" cy="19.5" r="2.5"/><circle cx="17" cy="7.5" r="2.5"/>',
+      () => enqueue('versions', doc.id));
     versions.setAttribute('aria-controls', 'versions');
-    versions.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2"/></svg>';
-    versions.onclick = () => enqueue('versions', doc.id);
     row.append(button, close, versions);
     return row;
   });
