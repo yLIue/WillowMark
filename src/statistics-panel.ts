@@ -4,41 +4,21 @@ const labels = {
   total: '总字数', han: '汉字', letters: '字母', digits: '数字',
   punctuation: '标点符号', other: '其他符号', characters: '字符总数', lines: '原文行数',
 } satisfies Record<keyof Statistics, string>;
-const keys = Object.keys(labels) as (keyof Statistics)[];
+type Metric = keyof Statistics;
+const keys = Object.keys(labels) as Metric[];
+const metricKey = 'willowmark.statistics.metric';
 const numbers = new Intl.NumberFormat('zh-CN');
 
-function showCount(element: HTMLElement, value: number, baseline?: number, unit = '') {
-  element.textContent = numbers.format(value) + unit;
-  if (baseline === undefined || (value === baseline && !unit)) return;
+function showCount(element: HTMLElement, value: number, baseline?: number, statusMetric?: Metric) {
+  const number = numbers.format(value);
+  element.textContent = !statusMetric ? number
+    : statusMetric === 'total' ? number + ' 字' : labels[statusMetric] + ' ' + number;
+  if (baseline === undefined || (value === baseline && !statusMetric)) return;
   const delta = value - baseline;
   const change = document.createElement('span');
   change.className = delta > 0 ? 'count-increase' : delta < 0 ? 'count-decrease' : 'count-unchanged';
   change.textContent = delta ? (delta > 0 ? '+' : '') + numbers.format(delta) : '±0';
   element.append(change);
-}
-
-function renderStatistics(stats?: Statistics, reference?: Statistics, title?: string) {
-  const count = document.getElementById('word-count')!;
-  const label = document.getElementById('statistics-reference')!;
-  const list = document.getElementById('statistics-list')!;
-  label.hidden = !reference;
-  label.textContent = reference ? '对照 · ' + title : '';
-  if (!stats) {
-    count.textContent = '统计中…';
-    list.replaceChildren();
-    return;
-  }
-  showCount(count, stats.total, reference?.total, ' 字');
-  list.replaceChildren(...keys.map(key => {
-    const row = document.createElement('div');
-    row.dataset.metric = key;
-    const name = document.createElement('dt');
-    name.textContent = labels[key];
-    const value = document.createElement('dd');
-    showCount(value, stats[key], reference?.[key]);
-    row.append(name, value);
-    return row;
-  }));
 }
 
 // 每个来源最多保留一个待处理请求。切换文档或取消对照时，旧结果直接丢弃。
@@ -70,20 +50,57 @@ function createCounter(receive: (target: Target, stats: Statistics) => void) {
 }
 
 export function setupStatistics() {
+  const status = document.getElementById('word-count')!;
+  const panel = document.getElementById('statistics')!;
+  const title = document.getElementById('statistics-reference')!;
+  const list = document.getElementById('statistics-list')!;
+  const saved = localStorage.getItem(metricKey);
+  let selected: Metric = keys.find(key => key === saved) ?? 'total';
   let activeId: string | undefined;
   let current: Statistics | undefined;
   let reference: Statistics | undefined;
   let label: string | undefined;
+
+  const rows = keys.map(key => {
+    const button = document.createElement('button');
+    button.dataset.metric = key;
+    const value = document.createElement('span');
+    button.append(labels[key], value);
+    button.onclick = () => {
+      selected = key;
+      localStorage.setItem(metricKey, key);
+      render();
+      panel.hidePopover();
+    };
+    list.append(button);
+    return { key, button, value };
+  });
+
+  function render() {
+    title.hidden = !reference;
+    title.textContent = reference ? '对照 · ' + label : '';
+    list.hidden = !current;
+    if (!current) {
+      status.textContent = '统计中…';
+      return;
+    }
+    showCount(status, current[selected], reference?.[selected], selected);
+    for (const { key, button, value } of rows) {
+      button.setAttribute('aria-pressed', String(key === selected));
+      showCount(value, current[key], reference?.[key]);
+    }
+  }
+
   const count = createCounter((target, stats) => {
     if (target === 'current') current = stats;
     else if (label !== undefined) reference = stats;
-    renderStatistics(current, reference, label);
+    render();
   });
 
   function compare(source?: ReferenceText) {
     label = source?.label;
     reference = undefined;
-    renderStatistics(current);
+    render();
     if (source) count('reference', source);
   }
 
