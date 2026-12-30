@@ -93,7 +93,7 @@ export function setupFileLinks(list: HTMLElement, history: (id: string) => Promi
 
   function highlight(row?: HTMLElement) {
     if (target === row) return;
-    target?.classList.remove('link-target');
+    target?.classList.remove('link-target', 'over-icon');
     target = row;
     target?.classList.add('link-target');
   }
@@ -119,13 +119,16 @@ export function setupFileLinks(list: HTMLElement, history: (id: string) => Promi
     if (picker.contains(hit)) {
       hover(anchor);
       highlight(anchor?.closest<HTMLElement>('.open-file') ?? undefined);
+      target?.classList.remove('over-icon');
       const choice = hit?.closest<HTMLElement>('button');
       choice?.classList.add('link-choice');
       return choice?.dataset.snapshot ?? null;
     }
     const row = hit?.closest<HTMLElement>('.open-file');
     highlight(row && row.dataset.id !== drag!.source ? row : undefined);
-    hover(target ? hit!.closest<HTMLElement>('.version-file') : null);
+    const icon = target ? hit!.closest<HTMLElement>('.version-file') : null;
+    target?.classList.toggle('over-icon', !!icon);
+    hover(icon);
   }
 
   function scrollAtEdge(event: PointerEvent) {

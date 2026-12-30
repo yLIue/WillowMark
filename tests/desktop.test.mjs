@@ -175,6 +175,13 @@ test('拖动版本图标跨文件对比，悬停选快照，反向拖动和取�
   const icons = page.locator('.version-file');
   const rows = page.locator('#file-list .file-row');
   const picker = page.locator('#reference-picker');
+  const visibleDots = () => icons.evaluateAll(buttons => buttons.map(button =>
+    [...button.querySelectorAll('circle')].filter(dot => {
+      const style = getComputedStyle(dot);
+      return style.display !== 'none' && style.visibility === 'visible';
+    }).length));
+  const hasConnector = () => page.locator('#file-list').evaluate(list =>
+    parseFloat(getComputedStyle(list, '::after').height) > 0);
   const expectCount = text => page.waitForFunction(value => document.getElementById('word-count')?.textContent === value, text);
   const drag = async (from, to) => {
     await from.hover();
@@ -198,8 +205,10 @@ test('拖动版本图标跨文件对比，悬停选快照，反向拖动和取�
   await page.keyboard.press('Control+a');
   await page.keyboard.insertText('柳树长高');
   await drag(icons.first(), rows.last());
+  assert.deepEqual(await visibleDots(), [2, 1]);
   await page.keyboard.press('Escape');
   await page.mouse.up();
+  assert.deepEqual(await visibleDots(), [3, 3]);
   assert.equal(await page.isVisible('#file-link'), false);
   assert.equal(await page.isVisible('#versions'), false);
   assert.equal(await page.textContent('#doc-title'), '参考.txt');
@@ -211,6 +220,10 @@ test('拖动版本图标跨文件对比，悬停选快照，反向拖动和取�
   await drag(icons.first(), rows.last());
   await page.mouse.up();
   await expectCount('5 字+1');
+  await page.waitForSelector('.is-reference');
+  assert.deepEqual(await visibleDots(), [2, 1]);
+  assert.equal(await hasConnector(), true);
+  if (process.env.WILLOW_CAPTURE) await page.locator('#file-list').screenshot({ path: 'tmp/linked.png' });
   assert.equal(await page.textContent('#doc-title'), '主稿.md');
   assert.equal(await page.textContent('#reference-file'), '对照 · 参考.txt');
   assert.equal(await page.isVisible('#snapshot-create'), false);
@@ -228,8 +241,12 @@ test('拖动版本图标跨文件对比，悬停选快照，反向拖动和取�
   await page.locator('#version-list').getByText('当前内容').click();
   await expectCount('6 字+2');
   await drag(icons.last(), icons.first());
+  assert.deepEqual(await visibleDots(), [0, 2]);
+  assert.equal(await hasConnector(), false);
   await page.mouse.up();
   await expectCount('4 字-2');
+  assert.deepEqual(await visibleDots(), [1, 2]);
+  assert.equal(await hasConnector(), true);
   assert.equal(await page.textContent('#doc-title'), '参考.txt');
   await drag(icons.first(), icons.last());
   const option = picker.getByText('冬天');
@@ -238,10 +255,12 @@ test('拖动版本图标跨文件对比，悬停选快照，反向拖动和取�
   await option.hover();
   await page.mouse.up();
   await expectCount('6 字+4');
+  assert.deepEqual(await visibleDots(), [2, 1]);
   await page.click('.is-reference .close-file');
   await page.click('#save-dialog [value="discard"]');
   await page.waitForSelector('#versions', { state: 'hidden' });
   await expectCount('6 字');
+  assert.deepEqual(await visibleDots(), [3]);
   await page.click('#new-doc');
   await page.waitForSelector('.cm-content:focus');
   await page.keyboard.insertText('柳树发芽啦呀');
@@ -269,6 +288,7 @@ test('拖动版本图标跨文件对比，悬停选快照，反向拖动和取�
   await rows.last().hover();
   await page.mouse.up();
   await expectCount('6 字+6');
+  assert.equal(await hasConnector(), false);
   assert.equal(await page.textContent('#doc-title'), '主稿.md');
   assert.equal(await page.textContent('#reference-file'), '对照 · 未命名 5');
 });

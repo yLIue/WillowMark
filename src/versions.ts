@@ -129,6 +129,7 @@ export function setupVersions(
   function markFiles() {
     for (const row of document.querySelectorAll<HTMLElement>('.open-file')) {
       const linked = row.dataset.id === reference?.id;
+      row.classList.toggle('is-primary', !!reference && row.dataset.id === doc?.id);
       row.classList.toggle('is-reference', linked);
       const button = row.querySelector<HTMLElement>('.version-file')!;
       button.setAttribute('aria-expanded', String(!panel.hidden && row.dataset.id === doc?.id));
@@ -250,6 +251,7 @@ export function setupVersions(
       reference = target;
       clear();
       heading(doc);
+      markFiles();
       notice.textContent = '';
       try {
         if (!snapshot) await selectReference();
