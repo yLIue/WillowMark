@@ -1,7 +1,10 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const { execFile } = require('node:child_process');
+const { promisify } = require('node:util');
 const { createHash, randomUUID } = require('node:crypto');
 
+const runFile = promisify(execFile);
 const validId = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 const maxBytes = 32 * 1024 * 1024;
 
@@ -24,6 +27,16 @@ async function directory(dir, create) {
   if (!stat) return false;
   if (!stat.isDirectory()) throw new Error('版本目录必须是普通文件夹。');
   return true;
+}
+
+async function hideSnapshotFolder(base) {
+  if (process.platform !== 'win32' || !process.env.SystemRoot) return;
+  const attrib = path.join(process.env.SystemRoot, 'System32', 'attrib.exe');
+  try {
+    await runFile(attrib, ['+H', base, '/L'], { windowsHide: true, timeout: 3000 });
+  } catch {
+    // 只读目录或不支持隐藏属性的文件系统仍可使用快照。
+  }
 }
 
 // 优先复用已有历史。从子目录单独打开文件、切换工作区时也能找到原来的快照。
@@ -86,6 +99,7 @@ async function versions(file, root, request, text) {
   const fields = action === 'edit' || action === 'create' ? message(request) : undefined;
   if (action === 'create' && Buffer.byteLength(text) > maxBytes) throw new Error('快照不能超过 32 MB。');
   const target = await locate(file, root, action === 'create');
+  if (target && (action === 'create' || action === 'list')) await hideSnapshotFolder(target.base);
   if (action === 'list') {
     const snapshots = [];
     let damaged = 0;

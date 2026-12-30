@@ -1,16 +1,38 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { mkdtemp, mkdir, writeFile, readFile, readdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { readDocument, saveDocument, FolderTree } from '../desktop/files.cjs';
 import { Workspace } from '../desktop/workspace.cjs';
+import { versions } from '../desktop/versions.cjs';
 
 async function fixture(t) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'wm-files-'));
   t.after(() => rm(root, {force: true, recursive: true}));
   return { root, file: path.join(root, '笔记 01.md') };
 }
+
+test('Windows 自动隐藏新建和已有的 .wm，保留原快照', { skip: process.platform !== 'win32' }, async t => {
+  const { root } = await fixture(t);
+  const folder = path.join(root, '笔记 & 草稿');
+  await mkdir(folder);
+  const file = path.join(folder, '初稿.md');
+  await writeFile(file, '原文');
+  const base = path.join(folder, '.wm');
+  const attrib = (...args) => execFileSync(path.join(process.env.SystemRoot, 'System32', 'attrib.exe'),
+    [...args, base], { encoding: 'utf8', windowsHide: true });
+  const hidden = () => /^[A-Z ]*H/.test(attrib());
+
+  const { snapshot } = await versions(file, folder, { action: 'create', title: '初稿', description: '' }, '旧稿');
+  assert.ok(hidden());
+  attrib('-H');
+  assert.ok(!hidden());
+  assert.deepEqual((await versions(file, folder, { action: 'list' })).snapshots, [snapshot]);
+  assert.ok(hidden());
+  assert.equal((await versions(file, folder, { action: 'read', id: snapshot.id })).content, '旧稿');
+});
 
 test('同名文件共用根目录但历史独立，重开、改说明、另存和关闭', async t => {
   const { root, file } = await fixture(t);
