@@ -601,6 +601,93 @@ test('表头回车建表并进入第一格，Ctrl+Enter 在当前行下方同列
   assert.equal(await text(), header + '\n| 前 |  |\n| 甲 | 乙 |\n|  | 丙 |');
 });
 
+test('单元格与正文共用撤销记录，跨格撤销和重做不重复记账', async t => {
+  const { page, key, text, type } = await blank(t);
+  const table = '| A | B |\n| --- | --- |\n| 甲乙 | b |';
+  await selectMarkdown(page, table, 0, 0);
+  const cells = page.locator('tbody .cm-table-cell');
+  await cells.first().focus();
+  await key('Home');
+  await key('ArrowRight');
+  await type('abc');
+  await key('Tab');
+  await key('End');
+  await type('123');
+  await key(mod + '+z');
+  assert.equal(await cells.last().inputValue(), 'b');
+  assert.equal(await text(), table.replace('甲乙', '甲abc乙'));
+  await key(mod + '+z');
+  assert.equal(await text(), table);
+  assert.equal(await cells.first().inputValue(), '甲乙');
+  await key(mod + '+Shift+z');
+  assert.equal(await cells.first().inputValue(), '甲abc乙');
+  await key(mod + '+y');
+  assert.equal(await cells.last().inputValue(), 'b123');
+  await page.evaluate(() => window.__willowDev.editor.focus());
+  await key(mod + '+z');
+  assert.equal(await text(), table.replace('甲乙', '甲abc乙'));
+});
+
+test('单元格里一次选词只撤销一次，换行和删除分别撤销，光标留在改动处', async t => {
+  const { page, key, text } = await blank(t);
+  const table = '| A | B |\n| --- | --- |\n| 甲乙 | b |';
+  await selectMarkdown(page, table, 0, 0);
+  const cell = page.locator('tbody .cm-table-cell').first();
+  await cell.focus();
+  await key('Home');
+  await key('ArrowRight');
+  const session = await page.context().newCDPSession(page);
+  for (const value of ['q', 'qiu', 'qiubai']) {
+    await session.send('Input.imeSetComposition', {
+      text: value, selectionStart: value.length, selectionEnd: value.length,
+    });
+  }
+  await page.keyboard.insertText('秋白');
+  assert.equal(await text(), table.replace('甲乙', '甲秋白乙'));
+  await key('Shift+Enter');
+  await key('Backspace');
+  await key(mod + '+z');
+  assert.equal(await cell.inputValue(), '甲秋白\n乙');
+  assert.equal(await text(), table.replace('甲乙', '甲秋白<br>乙'));
+  await key(mod + '+z');
+  assert.equal(await cell.inputValue(), '甲秋白乙');
+  await key(mod + '+z');
+  assert.equal(await text(), table);
+  assert.equal(await cell.inputValue(), '甲乙');
+  assert.equal(await cell.evaluate(input => input.selectionStart), 1);
+  await page.keyboard.insertText('丙');
+  assert.equal(await text(), table.replace('甲乙', '甲丙乙'));
+});
+
+test('在长文末尾的单元格里撤销后，编辑位置仍可见', async t => {
+  const { page, key, type } = await blank(t);
+  const table = '| A | B |\n| --- | --- |\n| a | b |';
+  await selectMarkdown(page, '正文\n\n'.repeat(100) + table, 0, 0);
+  await page.locator('#workspace').evaluate(el => { el.scrollTop = el.scrollHeight; });
+  const cell = page.locator('.cm-table-cell').last();
+  await cell.click();
+  await type('123');
+  await key(mod + '+z');
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.equal(await page.locator('.cm-table-cell:focus').count(), 1);
+  assert.equal(await cell.inputValue(), 'b');
+  assert.ok((await cell.boundingBox()).y < page.viewportSize().height);
+});
+
+test('在新行里按一次撤销插行，再按一次撤销上次输入', async t => {
+  const { page, key, text, type } = await blank(t);
+  const table = '| A | B |\n| --- | --- |\n| a | b |';
+  await selectMarkdown(page, table, 0, 0);
+  await page.locator('.cm-table-cell').last().focus();
+  await key('End');
+  await type('123');
+  await key(mod + '+Enter');
+  await key(mod + '+z');
+  assert.equal(await text(), table.replace(' b ', ' b123 '));
+  await key(mod + '+z');
+  assert.equal(await text(), table);
+});
+
 test('Shift+Enter 在光标处换行，源码和预览切换后保留多行内容', async t => {
   const { page, key, text } = await blank(t);
   const table = '| A | B |\n| --- | --- |\n| 甲乙 | b |';

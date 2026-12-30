@@ -1,5 +1,5 @@
 import type { EditorState } from '@codemirror/state';
-import { isolateHistory } from '@codemirror/commands';
+import { isolateHistory, redo, undo } from '@codemirror/commands';
 import { syntaxTree } from '@codemirror/language';
 import type { SyntaxNode } from '@lezer/common';
 import { EditorView, WidgetType } from '@codemirror/view';
@@ -23,6 +23,25 @@ function cellValue(text: string): string {
 
 function cellSource(value: string): string {
   return value.replace(/\n/g, '<br>').replace(/(?<!\\)\|/g, '\\|');
+}
+
+// 只提交实际改动的片段，让历史记录能区分连续输入和移到别处后的编辑。
+function changedRange(before: string, after: string) {
+  let from = 0, to = before.length, end = after.length;
+  while (from < to && from < end && before[from] === after[from]) from++;
+  while (to > from && end > from && before[to - 1] === after[end - 1]) {
+    to--;
+    end--;
+  }
+  return { from, to, insert: after.slice(from, end) };
+}
+
+function applyHistory(view: EditorView, event: Event, command: typeof undo) {
+  // 即便记录已空，也不能让 textarea 再执行一次原生撤销并触发 input。
+  event.preventDefault();
+  command(view);
+  // 撤销插行或建表会移除当前输入框，后续快捷键交回编辑器。
+  if (event.target instanceof HTMLTextAreaElement && !event.target.isConnected) view.focus();
 }
 
 // 单元格是独立的 textarea，换行在文档里可能占多个字符。
@@ -152,12 +171,20 @@ export class TableWidget extends WidgetType {
     table.appendChild(tbody);
     wrap.appendChild(table);
 
-    // Shift+Enter 由 textarea 原生处理，保留选区替换、输入法和撤销行为。
+    wrap.addEventListener('beforeinput', event => {
+      if (event.isComposing) return;
+      if (event.inputType === 'historyUndo') applyHistory(view, event, undo);
+      if (event.inputType === 'historyRedo') applyHistory(view, event, redo);
+    });
+
     wrap.addEventListener('keydown', event => {
-      if (event.key !== 'Enter' || event.isComposing || event.altKey || event.shiftKey) return;
-      if (!event.ctrlKey && !event.metaKey) return;
+      if (event.isComposing || event.altKey || !(event.ctrlKey || event.metaKey)) return;
       const input = event.target;
       if (!(input instanceof HTMLTextAreaElement)) return;
+      const key = event.key.toLowerCase();
+      if (key === 'z') return applyHistory(view, event, event.shiftKey ? redo : undo);
+      if (key === 'y' && !event.shiftKey) return applyHistory(view, event, redo);
+      if (key !== 'enter' || event.shiftKey) return;
       event.preventDefault();
       const table = findTableAt(view.state, Number(wrap.dataset.from));
       if (!table) return;
@@ -173,9 +200,19 @@ export class TableWidget extends WidgetType {
       focusCell(view, table.from, row + 1, Number(input.dataset.col));
     });
 
-    wrap.addEventListener('input', (event) => {
-      const input = event.target as HTMLTextAreaElement;
-      if (!input.classList.contains('cm-table-cell')) return;
+    let lastType = '';
+    wrap.addEventListener('focusin', () => {
+      lastType = '';
+      // 撤销会滚回编辑前的选区。把它定位到表格，避免长文中当前格被移出渲染范围。
+      const anchor = Number(wrap.dataset.from);
+      const { main } = view.state.selection;
+      if (!main.empty || main.head !== anchor) view.dispatch({ selection: { anchor } });
+    });
+
+    function commitCell(event: Event) {
+      if (event instanceof InputEvent && event.isComposing) return;
+      const input = event.target;
+      if (!(input instanceof HTMLTextAreaElement)) return;
       const row = Number(input.dataset.row);
       const col = Number(input.dataset.col);
       const fresh = findTableAt(view.state, Number(wrap.dataset.from));
@@ -184,14 +221,25 @@ export class TableWidget extends WidgetType {
       // 分隔竖线和两侧的排版空格归表格所有，连续敲字时不要反复追加尾空格。
       const insert = cellSource(input.value).trim();
       if (!cell || cell.text === insert) return;
-      view.dispatch({ changes: { from: cell.from, to: cell.to, insert }, userEvent: 'input.type' });
-    });
+      const type = event instanceof InputEvent ? event.inputType : 'insertCompositionText';
+      const continuous = type === 'insertText' || type === 'deleteContentBackward' || type === 'deleteContentForward';
+      const change = changedRange(cell.text, insert);
+      view.dispatch({
+        changes: { from: cell.from + change.from, to: cell.from + change.to, insert: change.insert },
+        annotations: continuous && type === lastType ? undefined : isolateHistory.of('before'),
+        userEvent: type.startsWith('delete') ? 'delete' : 'input.type',
+      });
+      lastType = type;
+    }
+
+    // 输入法的候选文本只留在输入框里，选词或取消后才同步一次。
+    wrap.addEventListener('input', commitCell);
+    wrap.addEventListener('compositionend', commitCell);
 
     return wrap;
   }
 
-  // 改字后 CodeMirror 会拿新的 widget 实例来更新旧 DOM；保持 DOM（和焦点）,
-  // 只把别的格子的值同步过来。
+  // 自己刚提交的内容保留原样（包括尚未写入源码的尾空格），撤销和重做则要同步当前格。
   updateDOM(dom: HTMLElement, _view: EditorView): boolean {
     dom.dataset.from = String(this.data.from);
     const cells = [...this.data.header, ...this.data.rows.flat()];
@@ -202,7 +250,13 @@ export class TableWidget extends WidgetType {
       const input = inputs[i];
       if (!input) return;
       const value = cellValue(cell.text);
-      if (document.activeElement !== input && input.value !== value) input.value = value;
+      if (input.value !== value) {
+        if (document.activeElement !== input) input.value = value;
+        else if (cellSource(input.value).trim() !== cell.text) {
+          const { from, to, insert } = changedRange(input.value, value);
+          input.setRangeText(insert, from, to, 'end');
+        }
+      }
       input.style.textAlign = this.data.align[i % cols] || 'left';
     });
     return true;
