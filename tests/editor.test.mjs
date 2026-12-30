@@ -254,7 +254,7 @@ test('从标题草稿到列表，链接和行内格式只在编辑时显示标�
   assert.equal(await page.locator('.cm-link-url').count(), 0);
   assert.equal(await page.textContent('.cm-inline-code'), 'code');
   assert.equal(await page.textContent('.cm-em'), 'real');
-  assert.equal(await text(), '# Typora\nHello **markdown** editor\n- [GitHub](github.github.com/github-flavored-markdown) and `code`, *real* text');
+  assert.equal(await text(), '# Typora\nHello **markdown** editor\n\n- [GitHub](github.github.com/github-flavored-markdown) and `code`, *real* text');
 });
 
 test('选本行再加粗，光标落在标记外，空项回车退出', async t => {
@@ -303,6 +303,61 @@ test('Ctrl+/ 兼容主键盘和小键盘的斜杠键，长按只切换一次', a
   await editor.dispatchEvent('keydown', { key: 'Divide', code: 'NumpadDivide', ctrlKey: true });
   assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
   assert.equal(await text(), '/');
+});
+
+test('正文回车分段，Shift+Enter 段内换行，源码保留完整空行', async t => {
+  const { page, key, text } = await blank(t);
+  await page.keyboard.insertText('第一段');
+  await key('Enter');
+  assert.equal(await text(), '第一段\n\n');
+  await page.keyboard.insertText('第二段');
+  await key('Shift+Enter');
+  await page.keyboard.insertText('段内换行');
+  const doc = '第一段\n\n第二段\n段内换行';
+  assert.equal(await text(), doc);
+  const positions = () => page.locator('.cm-line').evaluateAll(lines =>
+    lines.map(line => line.getBoundingClientRect().top));
+  const [first, , second, third] = await positions();
+  const paragraph = second - first;
+  const line = third - second;
+  assert.ok(line < paragraph && paragraph < 2 * line);
+  await key(mod + '+/');
+  assert.equal(await text(), doc);
+  const [a, b, c] = await positions();
+  assert.equal(c - b, b - a);
+  assert.ok(c - a > paragraph);
+  await key('Enter');
+  assert.equal(await text(), doc + '\n');
+  await key(mod + '+/');
+  assert.equal(await page.locator('.cm-paragraph-gap').count(), 1);
+});
+
+test('段中分段后，方向键、退格与撤销都按一个段落边界操作', async t => {
+  const { page, key, text, selection } = await blank(t);
+  await selectMarkdown(page, '甲乙', 1, 1);
+  await key('Enter');
+  assert.equal(await text(), '甲\n\n乙');
+  assert.deepEqual(await selection(), [3, 3, '']);
+  await key('ArrowLeft');
+  assert.deepEqual(await selection(), [1, 1, '']);
+  await key('ArrowRight');
+  assert.deepEqual(await selection(), [3, 3, '']);
+  await key('Backspace');
+  assert.equal(await text(), '甲乙');
+  await key(mod + '+z');
+  assert.equal(await text(), '甲\n\n乙');
+  await key(mod + '+z');
+  assert.equal(await text(), '甲乙');
+});
+
+test('旧文档只压缩段间空行，代码空行和引用续行保持原样', async t => {
+  const { page, key, text } = await blank(t);
+  const doc = '甲\n\n乙\n丙\n\n~~~\nx\n\ny\n~~~\n> 引用';
+  await selectMarkdown(page, doc, doc.length);
+  assert.equal(await page.locator('.cm-paragraph-gap').count(), 2);
+  assert.equal(await page.locator('.cm-codeblock.cm-paragraph-gap').count(), 0);
+  await key('Enter');
+  assert.equal(await text(), doc + '\n> ');
 });
 
 test('仅源码显示行号，空行计数，自动折行不额外编号', async t => {
@@ -454,7 +509,7 @@ test('代码块、普通正文和源码模式不触发自动建表', async t => 
   await key(mod + '+/');
   await page.keyboard.insertText('|a|b|');
   await key('Enter');
-  assert.equal(await text(), '正文 |a|b|\n~~~\n|a|b|\n~~~\n|a|b|\n');
+  assert.equal(await text(), '正文 |a|b|\n\n~~~\n|a|b|\n~~~\n|a|b|\n');
 });
 
 test('中英文与代码字体独立设置，切换主题、源码和重载后保留', async t => {
@@ -544,7 +599,7 @@ test('行首跳过已排版的前缀，退格可以撤掉标题', async t => {
 test('正文后空列表项可以退出，重复加粗可还原', async t => {
   const { type, key, text } = await blank(t);
   await type('Intro');
-  await key('Enter');
+  await key('Shift+Enter');
   await type('- ');
   await key('Backspace');
   assert.equal(await text(), 'Intro\n');
@@ -565,7 +620,7 @@ test('未完成的方括号和代码块里的列表符号原样保留', async t 
   assert.equal(await page.locator('.cm-line').first().textContent(), '[note]');
   assert.equal(await page.locator('.cm-list-bullet').count(), 0);
   await key('Enter');
-  assert.equal(await text(), '[note]\n```\n- \n\n```\n');
+  assert.equal(await text(), '[note]\n\n```\n- \n\n```\n');
 });
 
 test('围栏回车后才显示完整代码行，方向键跳过首尾围栏', async t => {

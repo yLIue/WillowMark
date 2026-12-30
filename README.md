@@ -35,6 +35,8 @@
 | Ctrl+/ | 切换源码和预览，保留撤销历史 |
 | Ctrl+Shift+L | 显示或隐藏侧栏 |
 | F8 / Esc | 切换 / 退出专注写作 |
+| Enter | 在 Markdown 实时预览的正文中另起一段，源码中间留一行 |
+| Shift+Enter | 在正文段内换行，源码只换一行 |
 | Ctrl+L 或 Alt+L | 选中本行正文 |
 | Ctrl+B / Ctrl+I | 加粗 / 斜体 |
 | Ctrl+E / Ctrl+K | 行内代码 / 插入链接 |

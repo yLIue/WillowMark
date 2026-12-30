@@ -104,6 +104,7 @@ function updateTree(folder: Folder) {
 
 function updateMode() {
   const { source } = documents.active;
+  editor.setMode(source, activeFormat());
   el('view-toggle').textContent = source ? '实时预览' : '源码模式';
   el('view-toggle').setAttribute('aria-pressed', String(source));
   el('blank-hint').hidden = source || !!editor.getText();
@@ -181,7 +182,6 @@ async function performAction(action: string, id?: string) {
     root.classList.toggle('focus');
   } else if (action === 'source') {
     documents.active.source = !documents.active.source;
-    editor.setSource(documents.active.source);
     updateMode();
   } else if (!desktop) {
     if (action === 'new') {

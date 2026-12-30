@@ -384,6 +384,9 @@ test('批量拖入、重复拖入、切换和关闭保留各文档的编辑状�
   assert.equal(await page.locator('.is-source').count(), 0);
   await page.keyboard.insertText('中');
   assert.equal(await page.textContent('.cm-line'), '第二份草中稿');
+  await page.keyboard.press('Enter');
+  assert.deepEqual(await page.locator('.cm-line').allTextContents(), ['第二份草中', '稿']);
+  await page.keyboard.press('Backspace');
   await rows.first().click();
   await page.waitForSelector('.is-source');
   await page.waitForFunction(() => document.querySelector('#workspace').scrollTop > 500);
