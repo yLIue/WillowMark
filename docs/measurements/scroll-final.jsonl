@@ -1,0 +1,12 @@
+{"build":"perf_startup","sample":"滚动.md","round":0,"retried":false,"editMs":655,"statsMs":813,"privateMiB":159.57,"workingMiB":313.61,"processes":4,"frames":423,"p95":7.1,"cpu":8.12}
+{"build":"baseline","sample":"滚动.md","round":0,"retried":false,"editMs":794,"statsMs":795,"privateMiB":283.32,"workingMiB":374.95,"processes":4,"frames":431,"p95":7.1,"cpu":6.95}
+{"build":"stable","sample":"滚动.md","round":0,"retried":false,"editMs":700,"statsMs":853,"privateMiB":166.61,"workingMiB":315.36,"processes":4,"frames":421,"p95":7.1,"cpu":7.87}
+{"build":"stable","sample":"滚动.md","round":1,"retried":false,"editMs":829,"statsMs":1020,"privateMiB":163.26,"workingMiB":313.39,"processes":4,"frames":431,"p95":7.1,"cpu":7.35}
+{"build":"baseline","sample":"滚动.md","round":1,"retried":false,"editMs":851,"statsMs":852,"privateMiB":281.79,"workingMiB":374.43,"processes":4,"frames":431,"p95":7.1,"cpu":5.98}
+{"build":"perf_startup","sample":"滚动.md","round":1,"retried":false,"editMs":684,"statsMs":829,"privateMiB":164.65,"workingMiB":313.82,"processes":4,"frames":432,"p95":7,"cpu":7.2}
+{"build":"perf_startup","sample":"滚动.md","round":2,"retried":false,"editMs":692,"statsMs":832,"privateMiB":159.46,"workingMiB":311.13,"processes":4,"frames":430,"p95":7.1,"cpu":7.11}
+{"build":"baseline","sample":"滚动.md","round":2,"retried":false,"editMs":767,"statsMs":769,"privateMiB":278.63,"workingMiB":372.14,"processes":4,"frames":431,"p95":7.1,"cpu":6.06}
+{"build":"stable","sample":"滚动.md","round":2,"retried":false,"editMs":878,"statsMs":1018,"privateMiB":164.07,"workingMiB":312.74,"processes":4,"frames":432,"p95":7.1,"cpu":7.45}
+{"build":"stable","sample":"滚动.md","round":3,"retried":false,"editMs":644,"statsMs":796,"privateMiB":159.22,"workingMiB":313.56,"processes":4,"frames":430,"p95":7.1,"cpu":7.28}
+{"build":"baseline","sample":"滚动.md","round":3,"retried":false,"editMs":778,"statsMs":779,"privateMiB":282.68,"workingMiB":374.19,"processes":4,"frames":430,"p95":7.1,"cpu":7}
+{"build":"perf_startup","sample":"滚动.md","round":3,"retried":false,"editMs":727,"statsMs":901,"privateMiB":164.6,"workingMiB":313.96,"processes":4,"frames":431,"p95":7,"cpu":7.21}

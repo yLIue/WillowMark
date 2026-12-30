@@ -1,0 +1,12 @@
+{"build":"perf_startup","sample":"blank","round":0,"editMs":426,"statsMs":430,"privateMiB":216.89,"workingMiB":346.8,"processes":4}
+{"build":"software","sample":"blank","round":0,"editMs":483,"statsMs":521,"privateMiB":107.46,"workingMiB":288.81,"processes":4}
+{"build":"software","sample":"blank","round":1,"editMs":377,"statsMs":391,"privateMiB":102.45,"workingMiB":282.92,"processes":4}
+{"build":"perf_startup","sample":"blank","round":1,"editMs":553,"statsMs":557,"privateMiB":212.83,"workingMiB":343.59,"processes":4}
+{"build":"perf_startup","sample":"blank","round":2,"editMs":453,"statsMs":454,"privateMiB":219.4,"workingMiB":346.46,"processes":4}
+{"build":"software","sample":"blank","round":2,"editMs":382,"statsMs":395,"privateMiB":107.73,"workingMiB":285.5,"processes":4}
+{"build":"perf_startup","sample":"快速上手.md","round":0,"editMs":486,"statsMs":489,"privateMiB":258.21,"workingMiB":352.88,"processes":4}
+{"build":"software","sample":"快速上手.md","round":0,"editMs":425,"statsMs":443,"privateMiB":148.61,"workingMiB":298.9,"processes":4}
+{"build":"software","sample":"快速上手.md","round":1,"editMs":431,"statsMs":451,"privateMiB":137.7,"workingMiB":292.44,"processes":4}
+{"build":"perf_startup","sample":"快速上手.md","round":1,"editMs":552,"statsMs":552,"privateMiB":256.61,"workingMiB":350.81,"processes":4}
+{"build":"perf_startup","sample":"快速上手.md","round":2,"editMs":448,"statsMs":449,"privateMiB":261.17,"workingMiB":354.09,"processes":4}
+{"build":"software","sample":"快速上手.md","round":2,"editMs":417,"statsMs":437,"privateMiB":143.27,"workingMiB":295.09,"processes":4}
