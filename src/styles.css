@@ -380,7 +380,7 @@ body {
 #editor-host .cm-gutters {
   background: transparent;
   border: none;
-  color: var(--muted);
+  color: var(--faint);
   font-variant-numeric: tabular-nums;
 }
 #editor-host .cm-lineNumbers .cm-gutterElement { padding: 0 1em 0 0; }
@@ -393,7 +393,14 @@ body {
   background: color-mix(in srgb, var(--accent) 24%, transparent) !important;
 }
 
-/* 块级：标题 */
+/* 源码的高亮片段和预览的整行共用标题字号，块级排版只用于预览。 */
+#editor-host .cm-h1 { font-size: 2.05em; line-height: 1.35; }
+#editor-host .cm-h2 { font-size: 1.55em; line-height: 1.38; }
+#editor-host .cm-h3 { font-size: 1.3em; line-height: 1.45; }
+#editor-host .cm-h4 { font-size: 1.1em; line-height: 1.55; }
+#editor-host .cm-h5 { font-size: 1em; line-height: 1.6; }
+#editor-host .cm-h6 { font-size: .92em; line-height: 1.6; }
+
 #editor-host .cm-line.cm-h1,
 #editor-host .cm-line.cm-h2,
 #editor-host .cm-line.cm-h3,
@@ -407,20 +414,16 @@ body {
   padding-top: 21px;
   padding-bottom: 8px;
   border-bottom: 1px solid var(--border);
-  font-size: 2.05em;
-  line-height: 1.35;
 }
 #editor-host .cm-line.cm-h2 {
   padding-top: 18px;
   padding-bottom: 6px;
   border-bottom: 1px solid var(--border);
-  font-size: 1.55em;
-  line-height: 1.38;
 }
-#editor-host .cm-line.cm-h3 { padding-top: 14px; font-size: 1.3em; line-height: 1.45; }
-#editor-host .cm-line.cm-h4 { padding-top: 10px; font-size: 1.1em; line-height: 1.55; }
-#editor-host .cm-line.cm-h5 { padding-top: 8px; font-size: 1em; line-height: 1.6; }
-#editor-host .cm-line.cm-h6 { padding-top: 8px; color: var(--muted); font-size: .92em; line-height: 1.6; }
+#editor-host .cm-line.cm-h3 { padding-top: 14px; }
+#editor-host .cm-line.cm-h4 { padding-top: 10px; }
+#editor-host .cm-line.cm-h5 { padding-top: 8px; }
+#editor-host .cm-line.cm-h6 { padding-top: 8px; color: var(--muted); }
 
 /* 块级：引用、代码、分隔线 */
 #editor-host .cm-line.cm-quote {
@@ -581,7 +584,7 @@ body {
   font-weight: 400;
   padding-bottom: .65em;
 }
-[data-theme="classic"] #editor-host .cm-line.cm-h1 { font-size: 2em; }
+[data-theme="classic"] #editor-host .cm-h1 { font-size: 2em; }
 [data-theme="classic"] #editor-host .cm-inline-code {
   background: transparent;
   padding: 0;

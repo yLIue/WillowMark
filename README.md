@@ -1,6 +1,6 @@
 # WillowMark
 
-一个本地 Markdown 编辑器，使用 Electron、TypeScript 和 CodeMirror 6。当前版本为 Windows x64 的 0.1.0。
+一个本地 Markdown 编辑器，使用 Electron、TypeScript 和 CodeMirror 6。当前版本为 Windows x64 的 0.1.2。
 
 ![便携版打开快速上手](assets/desktop.png)
 

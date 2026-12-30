@@ -339,6 +339,34 @@ test('各主题切换源码后保持正文字号和行高', async t => {
   }
 });
 
+test('各主题的源码标题保留井号并沿用预览字号，行号使用主题淡色', async t => {
+  const { page, text } = await blank(t);
+  const headings = ['# 一级', '## 自我介绍', '### 三级', '#### 四级', '##### 五级', '###### 六级'];
+  const doc = [...headings, '正文', '~~~md', '## 代码', '~~~'].join('\n');
+  await selectMarkdown(page, doc, 0, 0);
+  const sizes = () => page.locator('.cm-content .cm-line').evaluateAll(lines =>
+    lines.map(line => getComputedStyle(line.firstElementChild ?? line).fontSize));
+  for (const theme of ['classic', 'github', 'night', 'newsprint']) {
+    await page.selectOption('#theme-select', theme);
+    const preview = await sizes();
+    await page.click('#view-toggle');
+    const source = await sizes();
+    const body = headings.length;
+    assert.deepEqual(source.slice(0, body), preview.slice(0, body), theme);
+    assert.ok(parseFloat(source[1]) > parseFloat(source[body]), theme);
+    assert.equal(source[body + 2], source[body], theme);
+    assert.equal(await page.locator('.is-source .cm-line').nth(1).textContent(), '## 自我介绍');
+    const [color, faint] = await page.locator('.cm-lineNumbers .cm-gutterElement:visible').first().evaluate(el => {
+      const style = getComputedStyle(el);
+      return [style.color, style.getPropertyValue('--faint').trim()];
+    });
+    const rgb = faint.match(/\w\w/g).map(hex => parseInt(hex, 16)).join(', ');
+    assert.equal(color, `rgb(${rgb})`, theme);
+    await page.click('#view-toggle');
+  }
+  assert.equal(await text(), doc);
+});
+
 test('源码切换保留选区、编辑历史和持久化原文', async t => {
   const { page, key, type, selection, text } = await blank(t);
   await type('## C#');

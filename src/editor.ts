@@ -39,7 +39,15 @@ export function createLiveEditor(
   ];
   const source = [
     lineNumbers(),
-    syntaxHighlighting(HighlightStyle.define([{ tag: tags.monospace, class: 'cm-source-code' }])),
+    syntaxHighlighting(HighlightStyle.define([
+      { tag: tags.monospace, class: 'cm-source-code' },
+      { tag: tags.heading1, class: 'cm-h1' },
+      { tag: tags.heading2, class: 'cm-h2' },
+      { tag: tags.heading3, class: 'cm-h3' },
+      { tag: tags.heading4, class: 'cm-h4' },
+      { tag: tags.heading5, class: 'cm-h5' },
+      { tag: tags.heading6, class: 'cm-h6' },
+    ])),
     EditorView.editorAttributes.of({ class: 'is-source' }),
     EditorView.contentAttributes.of({ 'aria-label': 'Markdown 源码', spellcheck: 'false' }),
   ];
