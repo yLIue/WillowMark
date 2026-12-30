@@ -33,6 +33,31 @@ test('比较任意文本，区分增删和空白，支持注入字数规则', as
   assert.equal(compareCounts('one two', 'three', text => text.split(' ').length).delta, -1);
 });
 
+test('快照对比逐行区分相邻的同向修改，插入或删除一行不影响后续配对', async () => {
+  const { compareTexts } = await server.ssrLoadModule('/src/comparison/diff.ts');
+  const before = ['前言', '## 国内外研究', '目前已有类似的平台。', '## 介绍具体功能', '结尾'];
+  const after = ['前言', '## 国内外研究现状', '目前已有一些类似的平台。', '## 主要研究内容', '结尾'];
+  const pairs = (a, b) => compareTexts(a.join('\n'), b.join('\n')).map(change =>
+    [change.previousLine, change.line, change.before, change.after]);
+  assert.deepEqual(pairs(before, after), [
+    [2, 2, [before[1]], [after[1]]],
+    [3, 3, [before[2]], [after[2]]],
+    [4, 4, [before[3]], [after[3]]],
+  ]);
+  after.splice(2, 0, '调研范围如下。');
+  const expected = [
+    [2, 2, [before[1]], [after[1]]],
+    [3, 3, [], [after[2]]],
+    [3, 4, [before[2]], [after[3]]],
+    [4, 5, [before[3]], [after[4]]],
+  ];
+  assert.deepEqual(pairs(before, after), expected);
+  assert.deepEqual(pairs(after, before), expected.map(([i, j, a, b]) => [j, i, b, a]));
+  assert.deepEqual(pairs(['甲乙', '丙丁'], ['甲', '乙丙丁']), [
+    [1, 1, ['甲乙', '丙丁'], ['甲', '乙丙丁']],
+  ]);
+});
+
 async function blank(t) {
   const page = await browser.newPage();
   const errors = [];

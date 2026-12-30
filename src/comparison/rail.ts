@@ -1,6 +1,19 @@
 import { diffChars } from 'diff';
 import type { EditorHandle } from '../editor';
-import type { TextChange } from './diff';
+import { commonEdges, type TextChange } from './diff';
+
+function previewEdits(before: string, after: string) {
+  const edits = diffChars(before, after, { maxEditLength: 300 });
+  if (edits) return edits;
+  // 大段改写超过逐字搜索上限时，仍保留两边相同的上下文。
+  const { head, tail } = commonEdges(before, after);
+  return [
+    { value: before.slice(0, head), removed: false, added: false },
+    { value: before.slice(head, before.length - tail), removed: true, added: false },
+    { value: after.slice(head, after.length - tail), removed: false, added: true },
+    { value: before.slice(before.length - tail), removed: false, added: false },
+  ].filter(edit => edit.value);
+}
 
 function preview(tooltip: HTMLElement, change: TextChange) {
   // 长段落的改动常在末尾。截取首处差异附近的文字，保留一点前文。
@@ -18,7 +31,7 @@ function preview(tooltip: HTMLElement, change: TextChange) {
     return (formatted || '↵') + (lines.length > 12 || text.length > 600 ? '…' : '');
   };
   const before = visible(change.before), after = visible(change.after);
-  const edits = diffChars(before, after, { maxEditLength: 300 });
+  const edits = previewEdits(before, after);
   tooltip.replaceChildren();
   for (const removed of [true, false]) {
     const text = removed ? before : after;
@@ -28,8 +41,7 @@ function preview(tooltip: HTMLElement, change: TextChange) {
     const label = document.createElement('strong');
     label.textContent = removed ? '− 快照 · 第 ' + change.previousLine + ' 行' : '+ 当前 · 第 ' + change.line + ' 行';
     const code = document.createElement('pre');
-    if (!edits) code.textContent = text;
-    else for (const edit of edits) {
+    for (const edit of edits) {
       if (removed ? edit.added : edit.removed) continue;
       if (!edit.added && !edit.removed) code.append(edit.value);
       else {
@@ -114,6 +126,8 @@ export function createRail(editor: EditorHandle) {
     rail.replaceChildren(...changes.map((change, i) => {
       const marker = document.createElement('button');
       marker.className = 'change-marker ' + change.kind;
+      // 删除位置与紧随其后的修改共用行号，两条并排才能分别悬停。
+      if (changes[i + 1]?.line === change.line) marker.classList.add('before-line');
       const label = { addition: '增加', deletion: '删除', whitespace: '空白变化' }[change.kind];
       marker.setAttribute('aria-label', '第 ' + change.line + ' 行，' + label);
       marker.setAttribute('aria-describedby', tooltip.id);
