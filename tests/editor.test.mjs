@@ -226,8 +226,8 @@ test('字数随正文更新，区分汉字、字母、数字和标点，组合�
   await count.click();
   const panel = page.locator('#statistics');
   assert.ok(await panel.isVisible());
-  const details = await panel.locator('dl div').evaluateAll(rows =>
-    Object.fromEntries(rows.map(row => [row.dataset.metric, row.querySelector('dd').textContent])));
+  const details = await panel.locator('[data-metric]').evaluateAll(rows =>
+    Object.fromEntries(rows.map(row => [row.dataset.metric, row.querySelector('span').textContent])));
   assert.deepEqual(details, {
     total: '9', han: '3', letters: '4', digits: '2', punctuation: '2', other: '1', characters: '12', lines: '7',
   });
@@ -244,6 +244,32 @@ test('字数随正文更新，区分汉字、字母、数字和标点，组合�
   await panel.waitFor({ state: 'hidden' });
   await key('Escape');
   assert.ok(await count.isVisible());
+});
+
+test('点统计项切换底栏，编辑和重载后保留选择，也能切回总字数', async t => {
+  const { page } = await blank(t);
+  const count = page.locator('#word-count');
+  const panel = page.locator('#statistics');
+  const selected = panel.getByRole('button', { pressed: true });
+  await page.keyboard.insertText('甲乙 A1！');
+  await count.getByText('4 字', { exact: true }).waitFor();
+  await count.click();
+  assert.equal(await selected.getAttribute('data-metric'), 'total');
+  await panel.getByRole('button', { name: /汉字/ }).click();
+  assert.ok(await panel.isHidden());
+  assert.equal(await count.textContent(), '汉字 2');
+  await page.locator('.cm-content').focus();
+  await page.keyboard.insertText('丙');
+  await count.getByText('汉字 3', { exact: true }).waitFor();
+  await page.reload();
+  await count.getByText('汉字 3', { exact: true }).waitFor();
+  await count.click();
+  assert.equal(await selected.getAttribute('data-metric'), 'han');
+  await panel.getByRole('button', { name: /字符总数/ }).press('Enter');
+  assert.equal(await count.textContent(), '字符总数 6');
+  await count.click();
+  await panel.getByRole('button', { name: /总字数/ }).click();
+  assert.equal(await count.textContent(), '5 字');
 });
 
 test('表格与行内代码保留正文，纯文本保留 Markdown 标记', async () => {
@@ -275,6 +301,10 @@ test('切换对照文本会更新每项差值，取消后只保留当前字数',
   assert.equal(await page.textContent('#statistics-reference'), '对照 · 另一篇');
   assert.equal(await page.textContent('[data-metric="han"] .count-decrease'), '-1');
   assert.equal(await page.textContent('[data-metric="letters"] .count-increase'), '+2');
+  await page.click('[data-metric="han"] .count-decrease');
+  assert.equal(await count.textContent(), '汉字 2-1');
+  await count.click();
+  await page.click('[data-metric="total"]');
   await compare('**草木**皆有情');
   await count.locator('.count-decrease').waitFor();
   assert.equal(await count.textContent(), '4 字-1');
@@ -283,7 +313,7 @@ test('切换对照文本会更新每项差值，取消后只保留当前字数',
   assert.equal(await count.textContent(), '4 字±0');
   await compare(null);
   assert.equal(await count.textContent(), '4 字');
-  assert.equal(await page.locator('#statistics-list span').count(), 0);
+  assert.equal(await page.locator('#statistics-list [class^="count-"]').count(), 0);
 });
 
 test('从标题草稿到列表，链接和行内格式只在编辑时显示标记', async t => {
