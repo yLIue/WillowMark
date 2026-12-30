@@ -151,6 +151,128 @@ test('快照对照、悬停预览、编辑信息、跨文档切换、回退和�
   assert.match(await page.textContent('#change-tooltip'), /快照 · 第 2 行.*当前 · 第 1 行/);
 });
 
+test('拖动版本图标跨文件对比，悬停选快照，反向拖动和取消', { timeout: 45000 }, async t => {
+  const temp = await mkdtemp(path.join(os.tmpdir(), 'wm-link-'));
+  const main = path.join(temp, '主稿.md');
+  const other = path.join(temp, '参考.txt');
+  await writeFile(main, '柳树发芽啦');
+  await writeFile(other, '柳树');
+  const packaged = process.env.WILLOW_EXE;
+  const app = await electron.launch({
+    executablePath: packaged || undefined,
+    args: [...(packaged ? [] : ['.']), '--user-data-dir=' + path.join(temp, 'profile'), main, other],
+  });
+  const errors = [];
+  t.after(async () => {
+    await app.evaluate(({ app }) => app.exit(0)).catch(() => {});
+    await rm(temp, { force: true, recursive: true, maxRetries: 4, retryDelay: 300 });
+    assert.deepEqual(errors, []);
+  });
+  const page = await app.firstWindow();
+  page.setDefaultTimeout(5000);
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('dialog', async d => { errors.push(d.message()); await d.dismiss(); });
+  const icons = page.locator('.version-file');
+  const rows = page.locator('#file-list .file-row');
+  const picker = page.locator('#reference-picker');
+  const expectCount = text => page.waitForFunction(value => document.getElementById('word-count')?.textContent === value, text);
+  const drag = async (from, to) => {
+    await from.hover();
+    await page.mouse.down();
+    const rect = await to.boundingBox();
+    const x = Math.floor(rect.x + rect.width / 2), y = Math.floor(rect.y + rect.height / 2);
+    await page.mouse.move(x, y, { steps: 8 });
+    await page.waitForSelector('#file-link');
+    assert.equal(await page.getAttribute('#file-link circle', 'cx'), String(x));
+    assert.equal(await page.getAttribute('#file-link circle', 'cy'), String(y));
+  };
+
+  await rows.last().waitFor();
+  await icons.last().click();
+  await page.click('#snapshot-create');
+  await page.fill('#snapshot-title', '冬天');
+  await page.click('#version-accept');
+  await page.waitForSelector('.is-selected');
+  await page.click('#version-close');
+  await page.waitForSelector('.cm-content:focus');
+  await page.keyboard.press('Control+a');
+  await page.keyboard.insertText('柳树长高');
+  await drag(icons.first(), rows.last());
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  assert.equal(await page.isVisible('#file-link'), false);
+  assert.equal(await page.isVisible('#versions'), false);
+  assert.equal(await page.textContent('#doc-title'), '参考.txt');
+
+  await drag(icons.first(), rows.first());
+  await page.mouse.up();
+  assert.equal(await page.isVisible('#versions'), false);
+
+  await drag(icons.first(), rows.last());
+  await page.mouse.up();
+  await expectCount('5 字+1');
+  assert.equal(await page.textContent('#doc-title'), '主稿.md');
+  assert.equal(await page.textContent('#reference-file'), '对照 · 参考.txt');
+  assert.equal(await page.isVisible('#snapshot-create'), false);
+  assert.equal(await page.locator('.version-restore').count(), 0);
+  await page.hover('.change-marker.addition');
+  assert.deepEqual(await page.locator('#change-tooltip pre').allTextContents(), ['柳树长高', '柳树发芽啦']);
+  assert.match(await page.textContent('#change-tooltip'), /对照 · 第 1 行.*主文件 · 第 1 行/);
+  await icons.last().hover();
+  await picker.getByText('冬天').click();
+  await expectCount('5 字+3');
+  assert.equal(await page.textContent('#statistics-reference'), '对照 · 参考.txt · 冬天');
+  await page.keyboard.press('Control+End');
+  await page.keyboard.insertText('呀');
+  await expectCount('6 字+4');
+  await page.locator('#version-list').getByText('当前内容').click();
+  await expectCount('6 字+2');
+  await drag(icons.last(), icons.first());
+  await page.mouse.up();
+  await expectCount('4 字-2');
+  assert.equal(await page.textContent('#doc-title'), '参考.txt');
+  await drag(icons.first(), icons.last());
+  const option = picker.getByText('冬天');
+  await option.waitFor();
+  if (process.env.WILLOW_CAPTURE) await page.screenshot({ path: 'tmp/file-link.png' });
+  await option.hover();
+  await page.mouse.up();
+  await expectCount('6 字+4');
+  await page.click('.is-reference .close-file');
+  await page.click('#save-dialog [value="discard"]');
+  await page.waitForSelector('#versions', { state: 'hidden' });
+  await expectCount('6 字');
+  await page.click('#new-doc');
+  await page.waitForSelector('.cm-content:focus');
+  await page.keyboard.insertText('柳树发芽啦呀');
+  await drag(icons.first(), rows.last());
+  await page.mouse.up();
+  await page.getByText('与对照一致').waitFor();
+  await expectCount('6 字±0');
+  await rows.last().click();
+  await page.waitForSelector('#versions', { state: 'hidden' });
+  await expectCount('6 字');
+  assert.equal(await readFile(main, 'utf8'), '柳树发芽啦');
+  assert.equal(await readFile(other, 'utf8'), '柳树');
+
+  // 缩短列表，让主稿和最后一份草稿不能同时出现在视口内。
+  await page.addStyleTag({ content: '#files-panel { flex: 0 0 108px; }' });
+  for (let i = 0; i < 4; i++) await page.click('#new-doc');
+  await icons.first().hover();
+  await page.mouse.down();
+  const panel = await page.locator('#files-panel').boundingBox();
+  await page.mouse.move(panel.x + 60, panel.y + panel.height - 6, { steps: 5 });
+  await page.waitForFunction(() => {
+    const node = document.querySelector('#files-panel');
+    return node.scrollTop > 0 && node.scrollTop + node.clientHeight >= node.scrollHeight;
+  });
+  await rows.last().hover();
+  await page.mouse.up();
+  await expectCount('6 字+6');
+  assert.equal(await page.textContent('#doc-title'), '主稿.md');
+  assert.equal(await page.textContent('#reference-file'), '对照 · 未命名 5');
+});
+
 test('Windows 客户端打开、保存、切换、取消、解决冲突、另存和关闭', { timeout: 60000 }, async t => {
   const temp = await mkdtemp(path.join(os.tmpdir(), 'willow-test-'));
   const folder = path.join(temp, '我的笔记');

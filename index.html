@@ -76,10 +76,11 @@
     <div id="change-rail" aria-label="文档差异" hidden></div>
     <aside id="versions" aria-label="版本管理" hidden>
       <div class="version-header">
-        <h2>版本管理</h2>
+        <h2 id="version-title">版本管理</h2>
         <button class="icon-button" id="version-close" aria-label="关闭版本管理">×</button>
       </div>
       <div id="version-file"></div>
+      <div id="reference-file" hidden></div>
       <button id="snapshot-create" class="tool">保存快照</button>
       <div id="comparison" hidden>
         <div class="comparison-heading">
@@ -95,6 +96,13 @@
     </aside>
   </div>
   <div id="change-tooltip" role="tooltip" hidden></div>
+  <div id="file-link" hidden>
+    <svg aria-hidden="true"><path/><circle r="4"/></svg>
+  </div>
+  <section id="reference-picker" aria-label="选择对照版本" hidden>
+    <strong></strong>
+    <div></div>
+  </section>
   <footer id="statusbar">
     <span id="save-state"></span>
     <span class="status-spacer" id="doc-path"></span>
