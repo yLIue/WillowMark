@@ -10,7 +10,7 @@
  */
 
 import { EditorState, StateField } from '@codemirror/state';
-import type { Range } from '@codemirror/state';
+import type { Range, SelectionRange } from '@codemirror/state';
 import {
   Decoration,
   EditorView,
@@ -419,6 +419,17 @@ const livePreviewField = StateField.define<DecorationSet>({
   },
   provide: (field) => EditorView.decorations.from(field),
 });
+
+// 鼠标从标题首字拖选时，隐藏的井号在选区外。只有完整选中标题正文才补回标记。
+export function includeHiddenHeading(state: EditorState, range: SelectionRange) {
+  const { from, to } = range;
+  if (!state.field(livePreviewField, false) || isDraftLine(state, from)) return range;
+  const heading = syntaxTree(state).resolveInner(from, -1);
+  if (!heading.name.startsWith('ATXHeading')) return range;
+  const content = contentRange(state, from);
+  if (from !== content.from || to < content.to || content.empty) return range;
+  return { from: heading.from, to: Math.max(to, heading.to) };
+}
 
 // 围栏只提供上下留白。方向键经过时跳过它，避免在不可见的行上输入。
 const skipFenceLines = EditorState.transactionFilter.of(tr => {

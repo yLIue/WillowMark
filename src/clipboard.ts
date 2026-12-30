@@ -1,5 +1,6 @@
 import type { EditorState } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
+import { includeHiddenHeading } from './live-preview';
 import { plainText } from './plain-text';
 import { cellSelection } from './table';
 
@@ -15,11 +16,18 @@ export function setupClipboard(view: EditorView) {
   let original = false;
   // 仅接管编辑区的 copy，不影响剪切、拖放和查找输入框。
   view.contentDOM.addEventListener('copy', event => {
-    if (original || !event.clipboardData || event.defaultPrevented) return;
+    if (!event.clipboardData || event.defaultPrevented) return;
     const { state } = view;
     const input = event.target;
     let text: string;
-    if (input instanceof HTMLTextAreaElement) {
+    if (original) {
+      if (!view.hasFocus || input instanceof HTMLTextAreaElement) return;
+      const selected = state.selection.ranges.filter(range => !range.empty);
+      const ranges = selected.map(range => includeHiddenHeading(state, range));
+      // 选区无需扩展时交给 CodeMirror，保留无选区时的整行复制行为。
+      if (ranges.every((range, i) => range === selected[i])) return;
+      text = ranges.map(({ from, to }) => state.sliceDoc(from, to)).join(state.lineBreak);
+    } else if (input instanceof HTMLTextAreaElement) {
       const cell = cellSelection(state, input);
       if (!cell) return;
       text = plainText(state, [cell]);

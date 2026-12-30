@@ -81,6 +81,45 @@ test('预览和源码都默认复制纯文本，Shift 只让本次复制保留 M
   assert.equal(await text(), doc);
 });
 
+test('预览从标题首字拖到正文，复制原文时带回隐藏的标题标记', async t => {
+  const { page, selection, text } = await blank(t);
+  const doc = '前一段\n\n## 国内外研究现状\n目前已有类似的平台。\n接下来是正文。';
+  const start = doc.indexOf('国');
+  await selectMarkdown(page, doc, start, start);
+  const [first, last] = await page.evaluate(() => {
+    const { view } = window.__willowDev.editor;
+    return [view.coordsAtPos(view.state.selection.main.head, 1), view.coordsAtPos(view.state.doc.length, -1)];
+  });
+  await page.mouse.move(first.left + 1, (first.top + first.bottom) / 2);
+  await page.mouse.down();
+  await page.mouse.move(last.right + 1, (last.top + last.bottom) / 2, { steps: 8 });
+  await page.mouse.up();
+  const before = await selection();
+  assert.equal(before[0], start);
+  assert.equal(await copied(page, mod + '+Shift+c'), doc.slice(doc.indexOf('##')));
+  assert.equal(await copied(page), doc.slice(start));
+  assert.deepEqual(await selection(), before);
+  assert.equal(await text(), doc);
+});
+
+test('标题选区只补完整的预览标题，反选也生效，源码和代码块严格按选区复制', async t => {
+  const { page, key } = await blank(t);
+  const raw = () => copied(page, mod + '+Shift+c');
+  const doc = '### 研究现状\n下一行';
+  await selectMarkdown(page, doc, doc.length, 4);
+  assert.equal(await raw(), doc);
+  await selectMarkdown(page, doc, 4, 8);
+  assert.equal(await raw(), '### 研究现状');
+  await key(mod + '+/');
+  assert.equal(await raw(), '研究现状');
+  await selectMarkdown(page, doc, 4, 6);
+  assert.equal(await raw(), '研究');
+  await selectMarkdown(page, doc, 6, doc.length);
+  assert.equal(await raw(), '现状\n下一行');
+  await selectMarkdown(page, '~~~md\n## 示例\n~~~', 9, 11);
+  assert.equal(await raw(), '示例');
+});
+
 test('按完整语法裁剪反向选区，代码、转义、普通符号和直接选中的地址不丢失', async t => {
   const { page } = await blank(t);
   const doc = '**甲乙**与[丙丁](https://a.b)及 *戊己*';

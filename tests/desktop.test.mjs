@@ -171,6 +171,10 @@ test('Windows 客户端打开、保存、切换、取消、解决冲突、另存
   await command('Control+a');
   assert.equal(await copied(page, 'Control+c'), '清晨\n\n沿着河岸走。');
   assert.equal(await copied(page, 'Control+Shift+c'), '# 清晨\n\n沿着河岸走。');
+  await command('Control+Home');
+  await command('Home');
+  await command('Control+Shift+End');
+  assert.equal(await copied(page, 'Control+Shift+c'), '# 清晨\n\n沿着河岸走。');
   await command('Control+End');
   await page.keyboard.insertText('风很轻。');
   await command('Control+s');
