@@ -49,7 +49,7 @@ function createCounter(receive: (target: Target, stats: Statistics) => void) {
     } else {
       // 切回短文时丢弃长文的迟到结果，不影响另一侧的对照请求。
       pending.delete(target);
-      if (running === target || (!running && worker)) {
+      if (running === target || (target === 'current' && !running && worker)) {
         worker?.terminate();
         worker = undefined;
         running = undefined;

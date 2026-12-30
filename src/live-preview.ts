@@ -1,3 +1,4 @@
+import { previewWindow } from './preview-range';
 import { EditorState, StateField, type Range, type SelectionRange } from '@codemirror/state';
 import { Decoration, EditorView, keymap, WidgetType, type DecorationSet } from '@codemirror/view';
 import { syntaxTree } from '@codemirror/language';
@@ -17,16 +18,15 @@ class BulletWidget extends WidgetType {
 }
 
 class TaskWidget extends WidgetType {
-  constructor(readonly checked: boolean, readonly pos: number) { super(); }
+  constructor(readonly checked: boolean) { super(); }
 
   eq(other: WidgetType): boolean {
-    return other instanceof TaskWidget && other.checked === this.checked && other.pos === this.pos;
+    return other instanceof TaskWidget && other.checked === this.checked;
   }
 
   toDOM(): HTMLElement {
     const el = document.createElement('span');
     el.className = this.checked ? 'cm-taskbox is-done' : 'cm-taskbox';
-    el.dataset.pos = String(this.pos);
     el.title = this.checked ? '点一下取消' : '点一下勾上';
     return el;
   }
@@ -124,7 +124,7 @@ const inline = new Map([
   ['InlineCode', 'cm-inline-code'], ['Autolink', 'cm-link'],
 ]);
 
-function buildLiveDecorations(state: EditorState) {
+export function decorate(state: EditorState, from = 0, to = state.doc.length) {
   const ranges: Range<Decoration>[] = [];
   const { doc } = state;
   const lineStyle = (pos: number, cls: string) => ranges.push(decoration(cls, true).range(pos));
@@ -148,9 +148,10 @@ function buildLiveDecorations(state: EditorState) {
 
   const head = state.selection.main.head;
   const pending = pendingBullet(state, head);
-  if (pending !== null) addBullet(pending, head);
+  if (pending !== null && head >= from && head <= to) addBullet(pending, head);
 
   syntaxTree(state).iterate({
+    from, to,
     enter(ref) {
       const { name, from, to } = ref;
       const style = inline.get(name);
@@ -203,7 +204,7 @@ function buildLiveDecorations(state: EditorState) {
 
       if (name === 'Table') {
         // 表格一直是可编辑的 widget，点了只进格子，不回到源码。
-        const table = parseTable(doc.sliceString(from, to), from);
+        const table = parseTable(doc.sliceString(from, to));
         if (table) {
           ranges.push(Decoration.replace({ widget: new TableWidget(table) }).range(from, to));
           return false;
@@ -228,7 +229,7 @@ function buildLiveDecorations(state: EditorState) {
       }
 
       if (name === 'TaskMarker') {
-        const widget = new TaskWidget(/x/i.test(doc.sliceString(from, to)), from);
+        const widget = new TaskWidget(/x/i.test(doc.sliceString(from, to)));
         ranges.push(Decoration.replace({ widget }).range(from, to));
         return;
       }
@@ -279,15 +280,21 @@ function buildLiveDecorations(state: EditorState) {
     },
   });
 
-  return Decoration.set(ranges, true);
+  return ranges;
 }
 
 // 用 StateField 提供装饰：跨行替换（表格 widget）只允许从 state field 来。
-const livePreviewField = StateField.define<DecorationSet>({
-  create: buildLiveDecorations,
+export const livePreviewField = StateField.define<DecorationSet>({
+  create: state => Decoration.set(decorate(state), true),
   update(decorations, tr) {
-    return tr.docChanged || tr.selection || syntaxTree(tr.state) !== syntaxTree(tr.startState)
-      ? buildLiveDecorations(tr.state) : decorations;
+    const range = tr.state.field(previewWindow);
+    if (!range) return decorations;
+    const { from, to } = range;
+    return decorations.map(tr.changes).update({
+      filterFrom: from, filterTo: to,
+      filter: start => start < from || start > to,
+      add: decorate(tr.state, from, to), sort: true,
+    });
   },
   provide: (field) => EditorView.decorations.from(field),
 });
@@ -333,8 +340,7 @@ const taskClickHandler = EditorView.domEventHandlers({
 
     const box = target?.closest?.('.cm-taskbox') as HTMLElement | null;
     if (box) {
-      const pos = Number(box.dataset.pos);
-      if (!Number.isFinite(pos)) return false;
+      const pos = view.posAtDOM(box);
       const current = view.state.doc.sliceString(pos + 1, pos + 2);
       view.dispatch({
         changes: { from: pos + 1, to: pos + 2, insert: current.toLowerCase() === 'x' ? ' ' : 'x' },
@@ -376,4 +382,4 @@ const prefixKeys = keymap.of([
   },
 ]);
 
-export const livePreview = [draftLineField, livePreviewField, skipFenceLines, taskClickHandler, prefixKeys, fenceKeys];
+export const livePreview = [previewWindow, draftLineField, livePreviewField, skipFenceLines, taskClickHandler, prefixKeys, fenceKeys];

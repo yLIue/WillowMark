@@ -1,3 +1,4 @@
+import type { Text } from '@codemirror/state';
 import './styles.css';
 import { createLiveEditor } from './editor';
 import { setupClipboard } from './clipboard';
@@ -6,9 +7,8 @@ import { setupStatistics } from './statistics-panel';
 import './versions.css';
 import { setupFileLinks } from './comparison/file-links';
 import { getOutline } from './document';
-import { desktop, fileRow, renderTree } from './desktop';
-import { OpenDocuments, documentFormat, markDirty, renderOpenFiles, type OpenDocument } from './open-documents';
-import type { Folder } from './desktop';
+import { desktop, renderTree, type Folder } from './desktop';
+import { OpenDocuments, documentFormat, type OpenDocument } from './open-documents';
 
 const el = (id: string) => document.getElementById(id)!;
 const theme = el('theme-select') as HTMLSelectElement;
@@ -27,19 +27,13 @@ let outline: ReturnType<typeof getOutline> | undefined;
 
 root.classList.toggle('desktop', !!desktop);
 const editor = createLiveEditor(host, desktop ? '' : localStorage.getItem(draftKey) || '', text => {
-  if (!desktop) localStorage.setItem(draftKey, text);
-  else {
-    const wasDirty = documents.active.dirty;
-    documents.changed(text);
+  if (desktop) {
+    if (documents.changed(text)) updateTitle();
     versions?.changed();
-    if (wasDirty !== documents.active.dirty) {
-      updateTitle();
-      markDirty(list.querySelector('.is-active .file-row')!, documents.active);
-    }
-  }
-  updateDocument(text);
+  } else localStorage.setItem(draftKey, text.toString());
+  updateDocument(text, true);
 });
-const documents = new OpenDocuments(editor, el('workspace'));
+const documents = new OpenDocuments(editor, el('workspace'), list, enqueue);
 const copyMarkdown = setupClipboard(editor.view);
 const statistics = setupStatistics();
 const activeFormat = () => documentFormat(documents.active);
@@ -76,11 +70,19 @@ function updateTitle() {
   el('save-state').textContent = !desktop ? '浏览器草稿' : dirty ? '未保存' : file ? '已保存' : '新文档';
 }
 
-function updateDocument(text: string) {
+// 输入长文时只保留最后一次待统计的不可变文本，切换文档时同步取消。
+let countTimer: number | undefined;
+function updateDocument(text: Text, typing = false) {
   const { id, source } = documents.active;
-  statistics.update(id, { text, format: activeFormat() });
-  el('blank-hint').hidden = !!text || source;
-  if (!el('outline-panel').classList.contains('is-hidden')) updateOutline(text);
+  el('blank-hint').hidden = !!text.length || source;
+  clearTimeout(countTimer);
+  const refresh = () => {
+    const body = text.toString();
+    statistics.update(id, { text: body, format: activeFormat() });
+    if (!el('outline-panel').classList.contains('is-hidden')) updateOutline(body);
+  };
+  if (typing && text.length > 2048 && el('outline-panel').classList.contains('is-hidden')) countTimer = window.setTimeout(refresh, 80);
+  else refresh();
 }
 
 function updateOutline(text: string) {
@@ -120,21 +122,6 @@ function setSidebarOpen(open: boolean) {
   el('sidebar-toggle').setAttribute('aria-expanded', String(open));
 }
 
-function updateFiles(reveal = false) {
-  if (!desktop) {
-    const row = fileRow('未命名', '');
-    row.classList.add('is-active');
-    row.onclick = () => editor.focus();
-    list.replaceChildren(row);
-    return;
-  }
-  renderOpenFiles(list, documents, enqueue);
-  if (reveal) list.querySelector('.is-active')?.scrollIntoView({ block: 'nearest' });
-  for (const row of el('folder-tree').querySelectorAll<HTMLElement>('.file-row')) {
-    row.classList.toggle('is-active', row.dataset.file === documents.active.file);
-  }
-}
-
 function updateTree(folder: Folder) {
   el('folder-panel').hidden = false;
   el('folder-name').textContent = folder.name;
@@ -149,28 +136,29 @@ function updateMode() {
   el('blank-hint').hidden = source || !!editor.view.state.doc.length;
 }
 
-function showActive(reveal = false) {
+function showActive(reveal = false, counting = false) {
   updateMode();
   updateTitle();
-  updateDocument(desktop ? documents.getText(documents.active) : editor.getText());
-  updateFiles(reveal);
+  if (!counting) updateDocument(editor.view.state.doc);
+  if (reveal) documents.active.row.scrollIntoView({ block: 'nearest' });
+  if (folder) {
+    for (const row of el('folder-tree').querySelectorAll<HTMLElement>('.file-row')) {
+      row.classList.toggle('is-active', row.dataset.file === documents.active.file);
+    }
+  }
 }
 
 async function save(doc: OpenDocument, as = false) {
-  const text = documents.getText(doc);
-  const result = await desktop!.run(as ? 'saveAs' : 'save', text, doc.id);
-  if (result.error) throw new Error(result.error);
-  if (!result.saved) return false;
-  const changed = doc.file !== result.saved;
-  documents.saved(doc, result.saved, text);
-  showActive();
-  if (changed && folder) enqueue('refresh');
+  const file = doc.file;
+  if (!await documents.save(doc, as)) return false;
+  if (doc === documents.active) showActive();
+  if (folder && doc.file !== file) enqueue('refresh');
   return true;
 }
 
 async function confirmClose(doc: OpenDocument) {
   if (!doc.dirty) return true;
-  const duplicate = documents.items.some(item => item !== doc && item.name === doc.name);
+  const duplicate = Array.from(documents.items.values()).some(item => item !== doc && item.name === doc.name);
   const choice = await askToSave(duplicate && doc.file ? doc.file : doc.name);
   return choice === 'discard' || (choice === 'save' && await save(doc));
 }
@@ -182,22 +170,28 @@ async function fileAction(action: string, id?: string) {
   } else if (action === 'closeDoc') {
     const doc = documents.find(id);
     if (!doc || !await confirmClose(doc)) return;
-    const result = await desktop.run('release', '', doc.id);
-    if (result.error) throw new Error(result.error);
-    documents.remove(doc);
+    await documents.close(doc);
     showActive();
   } else if (action === 'close') {
     // 等所有文档都确认后再退出。中途取消时，包括选择过“不保存”的草稿都还在。
-    for (const doc of documents.items) {
+    for (const doc of documents.items.values()) {
       if (!await confirmClose(doc)) return;
     }
     await desktop.run('close', '');
   } else {
     const result = await desktop.run(action, '', id);
     if (result.opened?.length) {
+      const reveal = action !== 'entry';
+      if (reveal) selectTab('files');
+      // 在构建长文的编辑器状态和文件列表前启动统计，两边可以同时解析。
+      const last = result.opened.at(-1)!;
+      const counting = reveal && last.text !== undefined && last.text.length > 2048;
+      if (counting) {
+        clearTimeout(countTimer);
+        statistics.update(last.id, { text: last.text!, format: documentFormat(last) });
+      }
       documents.open(result.opened);
-      if (action !== 'entry') selectTab('files');
-      showActive(action !== 'entry');
+      showActive(reveal, counting);
     }
     if (result.folder) {
       if (action !== 'refresh') {
@@ -237,9 +231,12 @@ async function performAction(action: string, id?: string) {
   } else if (action === 'activate' || action === 'versions') {
     const doc = documents.find(id);
     if (doc) {
-      documents.activate(doc);
-      if (action === 'versions') (await loadVersions()).toggle(doc, !id);
-      showActive();
+      const panel = action === 'versions' ? await loadVersions() : undefined;
+      if (doc !== documents.active) {
+        documents.activate(doc);
+        showActive();
+      }
+      panel?.toggle(doc, !id);
     }
   } else if (!action.startsWith('version:')) {
     host.inert = true;

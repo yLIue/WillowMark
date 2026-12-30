@@ -1,6 +1,6 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { randomUUID } = require('node:crypto');
+const { hash, randomUUID } = require('node:crypto');
 
 const extensions = ['md', 'markdown', 'mdown', 'mkd', 'txt'];
 const supported = file => extensions.includes(path.extname(file).slice(1).toLowerCase());
@@ -26,7 +26,9 @@ async function readDocument(file) {
   const mixed = eol === '\n' ? content.includes('\r')
     : eol === '\r' ? content.includes('\n') : /\r(?!\n)|(?<!\r)\n/.test(content);
   return {
-    file, original, eol, mixed,
+    file, eol, digest: hash('sha256', original),
+    // 普通文档用摘要检查外部修改。混合换行保留字节，以便原样另存。
+    original: mixed ? original : undefined,
     bom: original.subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf])),
     text: content.replace(/\r\n?/g, '\n'),
   };
@@ -34,7 +36,7 @@ async function readDocument(file) {
 
 async function unchanged(doc) {
   try {
-    return (await fs.readFile(doc.file)).equals(doc.original);
+    return hash('sha256', await fs.readFile(doc.file)) === doc.digest;
   } catch (err) {
     if (err.code === 'ENOENT') return false;
     throw err;
@@ -62,7 +64,8 @@ async function saveDocument(doc, file, text, overwrite = false) {
   } finally {
     await fs.rm(temp, { force: true });
   }
-  return { ...doc, file, text, original, mixed: doc.mixed && original === doc.original };
+  if (original === doc.original) return { ...doc, file };
+  return { file, text, bom: doc.bom, eol: doc.eol, digest: hash('sha256', original) };
 }
 
 // 树节点以会话内的标识符访问。只按需读取展开的目录。
@@ -71,6 +74,7 @@ class FolderTree {
 
   async open(root) {
     const tree = new FolderTree();
+    tree.root = root;
     tree.#paths.set('root', root);
     const items = await tree.children('root');
     this.#paths = tree.#paths;
@@ -86,14 +90,16 @@ class FolderTree {
 
   async children(id) {
     const folder = this.resolve(id);
+    const paths = this.#paths;
+    const root = this.root;
     const entries = await fs.readdir(folder, { withFileTypes: true });
     return entries
       .filter(e => !e.name.startsWith('.') && e.name !== 'node_modules' &&
         (e.isDirectory() || (e.isFile() && supported(e.name))))
       .map(e => {
         const file = path.join(folder, e.name);
-        const key = path.relative(this.resolve('root'), file);
-        this.#paths.set(key, file);
+        const key = './' + path.relative(root, file);
+        paths.set(key, file);
         return { id: key, name: e.name, directory: e.isDirectory(), file };
       })
       .sort((a, b) => Number(b.directory) - Number(a.directory) ||

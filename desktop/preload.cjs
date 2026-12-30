@@ -19,8 +19,6 @@ window.addEventListener('drop', event => {
   event.preventDefault();
   event.stopImmediatePropagation();
   if (!event.isTrusted) return;
-  for (const item of event.dataTransfer.files) {
-    const file = webUtils.getPathForFile(item);
-    if (file) ipcRenderer.send('drop', file);
-  }
+  const files = Array.from(event.dataTransfer.files, item => webUtils.getPathForFile(item)).filter(Boolean);
+  if (files.length) ipcRenderer.send('drop', files);
 }, true);

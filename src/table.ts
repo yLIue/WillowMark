@@ -1,16 +1,16 @@
-import type { EditorState } from '@codemirror/state';
 import { isolateHistory, redo, undo } from '@codemirror/commands';
 import { syntaxTree } from '@codemirror/language';
-import type { SyntaxNode } from '@lezer/common';
 import { EditorView, WidgetType } from '@codemirror/view';
 
 type TableCell = { text: string; from: number; to: number };
 interface ParsedTable {
   rows: TableCell[][]; // 第 0 行为表头，和输入框的行号一致。
   align: string[];
-  from: number;
   raw: string;
 }
+
+// 单元格的偏移相对于表格。表格前有编辑时由 CodeMirror 映射位置，不重建输入框。
+const tables = new WeakMap<HTMLElement, ParsedTable>();
 
 function cellValue(text: string): string {
   return text.replace(/<br\s*\/?>/gi, '\n');
@@ -40,15 +40,16 @@ function applyHistory(view: EditorView, event: Event, command: typeof undo) {
 }
 
 // 单元格是独立的 textarea，换行在文档里可能占多个字符。
-export function cellSelection(state: EditorState, input: HTMLTextAreaElement) {
+export function cellSelection(view: EditorView, input: HTMLTextAreaElement) {
   const wrap = input.closest<HTMLElement>('.cm-table-widget');
   if (!wrap || input.selectionStart === input.selectionEnd) return null;
-  const table = findTableAt(state, Number(wrap.dataset.from));
+  const table = tables.get(wrap);
   if (!table) return null;
   const row = Number(input.dataset.row), col = Number(input.dataset.col);
   const cell = table.rows[row]?.[col];
   if (!cell) return null;
-  const { from, text } = cell;
+  const { text } = cell;
+  const from = view.posAtDOM(wrap) + cell.from;
   const value = input.value;
   // 编辑中输入的竖线只在源码中转义，输入框仍显示单个竖线。
   const editing = cellValue(text) !== value;
@@ -73,8 +74,12 @@ function emptyRow(columns: number): string {
 }
 
 function focusCell(view: EditorView, from: number, row: number, col: number) {
-  const selector = `.cm-table-widget[data-from="${from}"] .cm-table-cell[data-row="${row}"][data-col="${col}"]`;
-  view.contentDOM.querySelector<HTMLTextAreaElement>(selector)?.focus();
+  for (const wrap of view.contentDOM.querySelectorAll<HTMLElement>('.cm-table-widget')) {
+    if (view.posAtDOM(wrap) === from) {
+      wrap.querySelector<HTMLTextAreaElement>(`.cm-table-cell[data-row="${row}"][data-col="${col}"]`)?.focus();
+      return;
+    }
+  }
 }
 
 export function createTable(view: EditorView): boolean {
@@ -123,13 +128,13 @@ export class TableWidget extends WidgetType {
   }
 
   eq(other: WidgetType): boolean {
-    return other instanceof TableWidget && this.data.from === other.data.from && this.data.raw === other.data.raw;
+    return other instanceof TableWidget && this.data.raw === other.data.raw;
   }
 
   toDOM(view: EditorView): HTMLElement {
     const wrap = document.createElement('div');
     wrap.className = 'cm-table-widget';
-    wrap.dataset.from = String(this.data.from);
+    tables.set(wrap, this.data);
 
     const table = document.createElement('table');
     const head = table.createTHead(), body = table.createTBody();
@@ -160,25 +165,24 @@ export class TableWidget extends WidgetType {
       if (key === 'y' && !event.shiftKey) return applyHistory(view, event, redo);
       if (key !== 'enter' || event.shiftKey) return;
       event.preventDefault();
-      const table = findTableAt(view.state, Number(wrap.dataset.from));
-      if (!table) return;
+      const from = view.posAtDOM(wrap);
       const row = Number(input.dataset.row);
       // 表头与第一行数据之间还有一行 Markdown 分隔符。
       const { doc } = view.state;
-      const end = doc.line(doc.lineAt(table.from).number + 1 + row).to;
+      const end = doc.line(doc.lineAt(from).number + 1 + row).to;
       view.dispatch({
-        changes: { from: end, insert: '\n' + emptyRow(table.rows[0].length) },
+        changes: { from: end, insert: '\n' + emptyRow(tables.get(wrap)!.rows[0].length) },
         annotations: isolateHistory.of('full'),
         userEvent: 'input.table',
       });
-      focusCell(view, table.from, row + 1, Number(input.dataset.col));
+      focusCell(view, from, row + 1, Number(input.dataset.col));
     });
 
     let lastType = '';
     wrap.addEventListener('focusin', () => {
       lastType = '';
       // 撤销会滚回编辑前的选区。把它定位到表格，避免长文中当前格被移出渲染范围。
-      const anchor = Number(wrap.dataset.from);
+      const anchor = view.posAtDOM(wrap);
       const { main } = view.state.selection;
       if (!main.empty || main.head !== anchor) view.dispatch({ selection: { anchor } });
     });
@@ -189,17 +193,16 @@ export class TableWidget extends WidgetType {
       if (!(input instanceof HTMLTextAreaElement)) return;
       const row = Number(input.dataset.row);
       const col = Number(input.dataset.col);
-      const fresh = findTableAt(view.state, Number(wrap.dataset.from));
-      if (!fresh) return;
-      const cell = fresh.rows[row]?.[col];
+      const cell = tables.get(wrap)?.rows[row]?.[col];
       // 分隔竖线和两侧的排版空格归表格所有，连续敲字时不要反复追加尾空格。
       const insert = cellSource(input.value).trim();
       if (!cell || cell.text === insert) return;
       const type = event instanceof InputEvent ? event.inputType : 'insertCompositionText';
       const continuous = type === 'insertText' || type === 'deleteContentBackward' || type === 'deleteContentForward';
       const change = changedRange(cell.text, insert);
+      const start = view.posAtDOM(wrap) + cell.from;
       view.dispatch({
-        changes: { from: cell.from + change.from, to: cell.from + change.to, insert: change.insert },
+        changes: { from: start + change.from, to: start + change.to, insert: change.insert },
         annotations: continuous && type === lastType ? undefined : isolateHistory.of('before'),
         userEvent: type.startsWith('delete') ? 'delete' : 'input.type',
       });
@@ -215,7 +218,7 @@ export class TableWidget extends WidgetType {
 
   // 自己刚提交的内容保留原样（包括尚未写入源码的尾空格），撤销和重做则要同步当前格。
   updateDOM(dom: HTMLElement, _view: EditorView): boolean {
-    dom.dataset.from = String(this.data.from);
+    tables.set(dom, this.data);
     const { rows, align } = this.data;
     const cols = rows[0].length;
     const table = dom.querySelector('table')!;
@@ -259,8 +262,8 @@ function splitTableCells(line: string, lineStart: number): TableCell[] {
   });
 }
 
-export function parseTable(raw: string, from: number): ParsedTable | null {
-  let pos = from;
+export function parseTable(raw: string): ParsedTable | null {
+  let pos = 0;
   const rows = raw.split('\n').map(line => {
     const cells = splitTableCells(line, pos);
     pos += line.length + 1;
@@ -269,12 +272,5 @@ export function parseTable(raw: string, from: number): ParsedTable | null {
   const [separator] = rows.splice(1, 1);
   if (!rows[0].length || !separator?.length || !separator.every(cell => /^:?-+:?$/.test(cell.text))) return null;
   const align = separator.map(({ text }) => !text.endsWith(':') ? 'left' : text.startsWith(':') ? 'center' : 'right');
-  return { rows, align, from, raw };
-}
-
-function findTableAt(state: EditorState, from: number): ParsedTable | null {
-  let node: SyntaxNode | null = syntaxTree(state).resolveInner(from + 1, 1);
-  while (node && node.name !== 'Table') node = node.parent;
-  if (!node) return null;
-  return parseTable(state.doc.sliceString(node.from, node.to), node.from);
+  return { rows, align, raw };
 }

@@ -52,6 +52,20 @@
       </div>
       <section id="files-panel" class="sidebar-panel" aria-label="文件列表">
         <div id="file-list" role="group" aria-label="打开的文档"></div>
+        <template id="open-file">
+          <div class="open-file">
+            <button class="file-row" data-action="activate" aria-current="false"><span></span></button>
+            <button class="icon-button close-file" data-action="closeDoc">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+            </button>
+            <button class="icon-button version-file" data-action="versions" aria-expanded="false" aria-controls="versions">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M7 7v10c0-5 10-1 10-7"/><circle cx="7" cy="4.5" r="2.5"/>
+                <circle class="branch-tip" cx="7" cy="19.5" r="2.5"/><circle cx="17" cy="7.5" r="2.5"/>
+              </svg>
+            </button>
+          </div>
+        </template>
         <div id="folder-panel" hidden>
           <div class="root"><span id="folder-name"></span>
             <button class="icon-button" id="refresh" title="刷新文件列表" aria-label="刷新文件列表"><svg viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0 0 5M20 4v6h-6"/></svg></button>

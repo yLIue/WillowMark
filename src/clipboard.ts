@@ -28,7 +28,7 @@ export function setupClipboard(view: EditorView) {
       if (ranges.every((range, i) => range === selected[i])) return;
       text = ranges.map(({ from, to }) => state.sliceDoc(from, to)).join(state.lineBreak);
     } else if (input instanceof HTMLTextAreaElement) {
-      const cell = cellSelection(state, input);
+      const cell = cellSelection(view, input);
       if (!cell) return;
       text = plainText(state, [cell]);
     } else {

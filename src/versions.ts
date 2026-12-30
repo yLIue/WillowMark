@@ -125,15 +125,20 @@ export function setupVersions(
     renderList();
   }
 
+  // 文件行在文档生命周期内复用。只更新对照关系涉及的按钮。
+  const marked = new Set<OpenDocument>();
   function markFiles() {
-    for (const row of document.querySelectorAll<HTMLElement>('.open-file')) {
-      const linked = row.dataset.id === reference?.id;
-      row.classList.toggle('is-primary', !!reference && row.dataset.id === doc?.id);
-      row.classList.toggle('is-reference', linked);
+    if (doc) marked.add(doc);
+    if (reference) marked.add(reference);
+    for (const owner of marked) {
+      const { row } = owner;
+      row.classList.toggle('is-primary', !!reference && owner === doc);
+      row.classList.toggle('is-reference', owner === reference);
       const button = row.querySelector<HTMLElement>('.version-file')!;
-      button.setAttribute('aria-expanded', String(!panel.hidden && row.dataset.id === doc?.id));
-      if (linked) button.dataset.snapshot = baseline?.id ?? '';
+      button.ariaExpanded = String(!panel.hidden && owner === doc);
+      if (owner === reference) button.dataset.snapshot = baseline?.id ?? '';
       else delete button.dataset.snapshot;
+      if (owner !== doc && owner !== reference) marked.delete(owner);
     }
   }
 
@@ -171,7 +176,7 @@ export function setupVersions(
   async function sync(active: OpenDocument) {
     if (panel.hidden) return;
     if (reference) {
-      if (doc !== active || !documents.items.includes(reference)) close();
+      if (doc !== active || !documents.items.has(reference.id)) close();
       else heading(active);
       return;
     }

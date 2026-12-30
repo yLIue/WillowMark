@@ -59,11 +59,19 @@ if (process.versions.electron) {
           const result = path.join(profile, 'sample.json');
           const args = [__filename, '--user-data-dir=' + profile];
           if (sample) args.push(path.resolve(scroll ? temp : '.', sample));
-          const run = spawnSync(electron, args, { cwd: root, timeout: 20000, encoding: 'utf8',
+          const launch = () => spawnSync(electron, args, { cwd: root, timeout: 20000, encoding: 'utf8',
             env: { ...process.env, SAMPLE: sample || '未命名', RESULT: result, START: Date.now() } });
-          if (run.status !== 0 || !fs.existsSync(result)) throw run.error || new Error(run.stderr);
+          let run = launch();
+          const retried = run.status === 0 && !fs.existsSync(result);
+          if (retried) {
+            // 正常退出却没有采样点，等前一实例释放资源后只重试一次。
+            Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500);
+            run = launch();
+          }
+          if (run.status !== 0 || !fs.existsSync(result)) throw run.error || new Error(
+            JSON.stringify({ root, sample, round: i, status: run.status, signal: run.signal, stderr: run.stderr }));
           console.log(JSON.stringify({ build: path.basename(root), sample: sample || 'blank',
-            round: i, ...JSON.parse(fs.readFileSync(result, 'utf8')) }));
+            round: i, retried, ...JSON.parse(fs.readFileSync(result, 'utf8')) }));
         }
       }
     }

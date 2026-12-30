@@ -12,17 +12,16 @@ function action(name, id) {
   if (ready && !win.isDestroyed()) win.webContents.send('action', name, id);
 }
 
-function requestOpen(file) {
-  if (!file) return;
+function requestOpen(files) {
+  if (!files.length) return;
   const token = randomUUID();
-  pending.set(token, file);
+  pending.set(token, files);
   action('external', token);
 }
 
 function commandLine(argv, cwd) {
-  for (const arg of argv.slice(app.isPackaged ? 1 : 2)) {
-    if (!arg.startsWith('-')) requestOpen(path.resolve(cwd, arg));
-  }
+  requestOpen(argv.slice(app.isPackaged ? 1 : 2)
+    .filter(arg => !arg.startsWith('-')).map(arg => path.resolve(cwd, arg)));
 }
 
 function menu() {
@@ -90,8 +89,8 @@ function bindWorkspace() {
     if (!trusted(event)) throw new Error('无效的窗口。');
     return workspace.tree.children(id);
   });
-  ipcMain.on('drop', (event, file) => {
-    if (trusted(event)) requestOpen(file);
+  ipcMain.on('drop', (event, files) => {
+    if (trusted(event) && Array.isArray(files) && files.every(file => typeof file === 'string')) requestOpen(files);
   });
   ipcMain.on('theme', (event, dark) => {
     if (trusted(event)) win.setTitleBarOverlay({

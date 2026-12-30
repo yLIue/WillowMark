@@ -41,16 +41,22 @@ function markdownBody(text: string) {
 
 export function countText({ text, format }: TextSource) {
   if (!text) return { total: 0, han: 0, letters: 0, digits: 0, punctuation: 0, other: 0, characters: 0, lines: 0 };
-  graphemes ??= new Intl.Segmenter('zh', { granularity: 'grapheme' });
   const body = format === 'markdown' ? markdownBody(text) : text;
   let han = 0, letters = 0, digits = 0, punctuation = 0, other = 0;
-  for (const { segment } of graphemes.segment(body)) {
-    if (/^\s/u.test(segment)) continue;
+  function count(segment: string) {
+    if (/^\s/u.test(segment)) return;
     if (/^\p{Script=Han}/u.test(segment)) han++;
     else if (/^\p{L}/u.test(segment)) letters++;
     else if (/^\p{Nd}/u.test(segment)) digits++;
     else if (/^\p{P}/u.test(segment)) punctuation++;
     else other++;
+  }
+  // 常用汉字、ASCII 和全角标点没有组合字素。其他文本仍按完整字素簇统计。
+  if (/^[\x00-\x7f\u2010-\u2027\u3000-\u301f\u3400-\u4dbf\u4e00-\u9fff\uff01-\uff5e]*$/.test(body)) {
+    for (const char of body) count(char);
+  } else {
+    graphemes ??= new Intl.Segmenter('zh', { granularity: 'grapheme' });
+    for (const { segment } of graphemes.segment(body)) count(segment);
   }
   const total = han + letters + digits;
   const characters = total + punctuation + other;

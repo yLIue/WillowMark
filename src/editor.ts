@@ -62,7 +62,7 @@ export type EditorHandle = ReturnType<typeof createLiveEditor>;
 export function createLiveEditor(
   parent: HTMLElement,
   initialDoc: string,
-  onChange: (text: string) => void,
+  onChange: (text: Text) => void,
 ) {
   const mode = new Compartment();
   const textPreview = [
@@ -96,18 +96,17 @@ export function createLiveEditor(
     language.of([markdownLanguage, detectHTML]),
     EditorView.lineWrapping,
     skipParagraphGaps,
-    mode.of(preview),
     EditorView.updateListener.of(update => {
-      if (update.docChanged) onChange(update.state.doc.toString());
+      if (update.docChanged) onChange(update.state.doc);
     }),
-    keymap.of([...defaultKeymap.filter(binding => binding.key !== 'Mod-/'), ...historyKeymap, ...searchKeymap]),
   ];
 
-  const makeState = (doc: string): EditorState =>
+  const commands = keymap.of([...defaultKeymap.filter(binding => binding.key !== 'Mod-/'), ...historyKeymap, ...searchKeymap]);
+  const makeState = (doc: string, format: 'markdown' | 'text' = 'markdown'): EditorState =>
     EditorState.create({
       doc,
       selection: { anchor: doc.match(/^#{1,6}[ \t]/)?.[0].length ?? 0 },
-      extensions: baseExtensions,
+      extensions: [...baseExtensions, mode.of(format === 'text' ? textPreview : preview), commands],
     });
 
   const view = new EditorView({
@@ -118,8 +117,8 @@ export function createLiveEditor(
   return {
     view,
     getText: () => view.state.doc.toString(),
-    setDoc(text: string) {
-      view.setState(makeState(text));
+    setDoc(text: string, format?: 'markdown' | 'text') {
+      view.setState(makeState(text, format));
     },
     setMode(enabled: boolean, format: 'markdown' | 'text') {
       const next = enabled ? source : format === 'text' ? textPreview : preview;

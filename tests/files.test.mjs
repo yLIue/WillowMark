@@ -143,6 +143,61 @@ test('文件树只列出支持的文件，可按需展开子目录，拒绝未�
   assert.throws(() => tree.resolve('../别处.md'));
 });
 
+test('root 子目录不会覆盖根标识，刷新和切换目录后旧路径失效', async t => {
+  const { root, file } = await fixture(t);
+  const child = path.join(root, 'root');
+  await mkdir(child);
+  await writeFile(file, '根文档');
+  await writeFile(path.join(child, '子文档.md'), '子文档');
+  const tree = new FolderTree();
+  const { items } = await tree.open(root);
+  assert.equal((await tree.children('root')).length, 2);
+  const [nested] = await tree.children(items[0].id);
+  assert.equal(nested.name, '子文档.md');
+  await tree.open(child);
+  assert.throws(() => tree.resolve(nested.id), /刷新/);
+  assert.equal((await tree.children('root'))[0].file, nested.file);
+});
+
+test('批量打开按输入顺序去重，另存与关闭同步释放原路径，重开不串档', async t => {
+  const { root, file } = await fixture(t);
+  const target = path.join(root, '新名字.md');
+  const files = Array.from({ length: 9 }, (_, i) => path.join(root, i + '.md'));
+  await Promise.all(files.map((name, i) => writeFile(name, String(i))));
+  const ws = new Workspace(null, { showSaveDialog: async () => ({ filePath: target }) });
+  const { opened, error } = await ws.run('external', '', '', [files[0], files[0], file, ...files]);
+  assert.match(error, /笔记 01/);
+  assert.deepEqual(opened.slice(2).map(item => item.file), files);
+  const id = opened[0].id;
+  assert.equal(opened[1].id, id);
+  assert.equal(ws.documents.size, 9);
+  assert.equal(ws.documents.get(id).original, undefined);
+  await ws.save(id, '新内容', true);
+  const result = await ws.open([files[0], target]);
+  assert.equal(result.opened[0].text, '0');
+  assert.notEqual(result.opened[0].id, id);
+  assert.deepEqual(result.opened[1], { id, file: target });
+  await ws.run('release', '', id);
+  assert.equal((await ws.open([target])).opened[0].text, '新内容');
+});
+
+test('同字节长度外部更改也触发冲突，取消或另存均不覆盖原文件', async t => {
+  const { file, root } = await fixture(t);
+  const target = path.join(root, '另存.md');
+  await writeFile(file, '甲');
+  const ws = new Workspace(null, {
+    showMessageBox: async () => ({ response: 1 }),
+    showSaveDialog: async () => ({ filePath: target }),
+  });
+  const { opened: [{ id }] } = await ws.open([file]);
+  await writeFile(file, '乙');
+  assert.deepEqual(await ws.save(id, '丙'), {});
+  ws.dialog.showMessageBox = async () => ({ response: 0 });
+  assert.deepEqual(await ws.save(id, '丙'), { saved: target });
+  assert.equal(await readFile(file, 'utf8'), '乙');
+  assert.equal(await readFile(target, 'utf8'), '丙');
+});
+
 test('草稿取消保存后可重试，保存后重开同一路径复用原文档', async t => {
   const { file } = await fixture(t);
   const dialogs = {

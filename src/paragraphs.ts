@@ -2,7 +2,8 @@ import { EditorSelection, EditorState, StateField } from '@codemirror/state';
 import type { Range, StateCommand } from '@codemirror/state';
 import { isolateHistory } from '@codemirror/commands';
 import { syntaxTree } from '@codemirror/language';
-import { Decoration, EditorView, keymap } from '@codemirror/view';
+import { Decoration, type DecorationSet, EditorView, keymap } from '@codemirror/view';
+import { previewWindow } from './preview-range';
 
 // 表格、列表和引用先由各自的回车命令处理。只有顶层正文需要空行分段。
 const splitParagraph: StateCommand = ({ state, dispatch }) => {
@@ -25,10 +26,10 @@ const splitParagraph: StateCommand = ({ state, dispatch }) => {
 const gap = Decoration.line({ class: 'cm-paragraph-gap' });
 const boundary = Decoration.mark({});
 
-function paragraphGaps(state: EditorState) {
+export function paragraphGaps(state: EditorState, from = 0, to = state.doc.length) {
   const lines: Range<Decoration>[] = [];
   const boundaries: Range<Decoration>[] = [];
-  for (let block = syntaxTree(state).topNode.firstChild; block; block = block.nextSibling) {
+  for (let block = syntaxTree(state).topNode.childAfter(from); block && block.from <= to; block = block.nextSibling) {
     if (block.name !== 'Paragraph' && !block.name.startsWith('ATXHeading')) continue;
     const end = block.to;
     if (state.doc.sliceString(end, end + 2) !== '\n\n') continue;
@@ -36,14 +37,25 @@ function paragraphGaps(state: EditorState) {
     // 预览里跨段移动和删除只走一步，源码仍保留两个独立的换行符。
     boundaries.push(boundary.range(end, end + 2));
   }
-  return { lines: Decoration.set(lines), boundaries: Decoration.set(boundaries) };
+  return { lines, boundaries };
 }
 
-const gaps = StateField.define<ReturnType<typeof paragraphGaps>>({
-  create: paragraphGaps,
+export const gaps = StateField.define<{ lines: DecorationSet; boundaries: DecorationSet }>({
+  create(state) {
+    const { lines, boundaries } = paragraphGaps(state);
+    return { lines: Decoration.set(lines), boundaries: Decoration.set(boundaries) };
+  },
   update(value, tr) {
-    return tr.docChanged || syntaxTree(tr.startState) !== syntaxTree(tr.state)
-      ? paragraphGaps(tr.state) : value;
+    if (!tr.docChanged && syntaxTree(tr.startState) === syntaxTree(tr.state)) return value;
+    const { from, to } = tr.state.field(previewWindow)!;
+    const { lines, boundaries } = paragraphGaps(tr.state, from, to);
+    // 分隔行的位置比所属段落的末尾多 1，前一段留下的空行仍然有效。
+    const replace = (key: 'lines' | 'boundaries', add: Range<Decoration>[], offset: number) =>
+      value[key].map(tr.changes).update({
+        filterFrom: from + offset, filterTo: to + offset, add,
+        filter: pos => pos < from + offset || pos > to + offset,
+      });
+    return { lines: replace('lines', lines, 1), boundaries: replace('boundaries', boundaries, 0) };
   },
   provide: field => [
     EditorView.decorations.from(field, value => value.lines),
