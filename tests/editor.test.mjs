@@ -510,6 +510,33 @@ test('仅源码显示行号，空行计数，自动折行不额外编号', async
   assert.equal(await text(), doc);
 });
 
+test('源码高亮跟随光标，折行和空行的行号与正文一起高亮，预览不显示', async t => {
+  const { page, key } = await blank(t);
+  const longLine = '长行'.repeat(80);
+  await page.keyboard.insertText(longLine + '\n\n末行');
+  await key(mod + '+/');
+  const line = page.locator('.cm-line.cm-activeLine');
+  const number = page.locator('.cm-lineNumbers .cm-activeLineGutter');
+  assert.equal(await number.textContent(), '3');
+  await key('ArrowUp');
+  assert.equal(await number.textContent(), '2');
+  assert.equal(await line.textContent(), '');
+  await page.locator('.cm-line').first().click();
+  assert.equal(await line.textContent(), longLine);
+  assert.equal(await number.textContent(), '1');
+  const background = el => getComputedStyle(el).backgroundColor;
+  const color = await line.evaluate(background);
+  const lastLine = page.locator('.cm-line').last();
+  assert.equal(await number.evaluate(background), color);
+  assert.notEqual(await lastLine.evaluate(background), color);
+  const { height } = await line.boundingBox();
+  assert.ok(height > (await lastLine.boundingBox()).height);
+  assert.equal((await number.boundingBox()).height, height);
+  await key(mod + '+/');
+  assert.equal(await line.count(), 0);
+  assert.equal(await number.count(), 0);
+});
+
 test('各主题切换源码后保持正文字号和行高', async t => {
   const { page, type } = await blank(t);
   await type('body');

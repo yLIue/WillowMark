@@ -389,6 +389,10 @@ body {
   outline: none;
 }
 #editor-host .is-source .cm-content { tab-size: 2; }
+#editor-host .is-source .cm-activeLine,
+#editor-host .is-source .cm-activeLineGutter {
+  background-color: color-mix(in srgb, var(--text) 5%, transparent);
+}
 #editor-host .cm-gutters {
   background: transparent;
   border: none;

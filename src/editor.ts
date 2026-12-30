@@ -3,6 +3,8 @@ import {
   EditorView,
   drawSelection,
   dropCursor,
+  highlightActiveLine,
+  highlightActiveLineGutter,
   highlightSpecialChars,
   keymap,
   lineNumbers,
@@ -41,6 +43,8 @@ export function createLiveEditor(
   const preview = [textPreview, markdownParagraphs];
   const source = [
     lineNumbers(),
+    highlightActiveLine(),
+    highlightActiveLineGutter(),
     syntaxHighlighting(HighlightStyle.define([
       { tag: tags.monospace, class: 'cm-source-code' },
       { tag: tags.heading1, class: 'cm-h1' },
