@@ -7,8 +7,7 @@
 
 .version-file:hover, .version-file[aria-expanded="true"] { background: var(--bg); color: var(--accent); }
 .version-file { touch-action: none; }
-.version-file.link-source :is(path, .branch-tip) { visibility: hidden; }
-.open-file.is-reference .version-file, .open-file.link-target .version-file,
+.open-file:is(.is-primary, .is-reference, .link-target) .version-file,
 .open-file .version-file.link-source {
   opacity: 1;
   color: var(--accent);
@@ -16,6 +15,45 @@
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 48%, transparent);
 }
 .open-file.is-reference { box-shadow: inset 3px 0 var(--accent); }
+
+/* 拖动时由浮层画线和落点，松手后由两个按钮接续显示。 */
+.version-file.link-source :is(path, .branch-tip),
+.link-target.over-icon .version-file svg { visibility: hidden; }
+.link-target .version-file path { display: none; }
+.link-target .version-file,
+#file-list:not(:has(.link-source)) .is-reference .version-file {
+  circle:not(.branch-tip) { display: none; }
+  .branch-tip { cx: 12px; cy: 12px; r: 4.5px; stroke-width: 2.25; }
+}
+#file-list:not(:has(.link-source)) {
+  .is-primary .version-file {
+    .branch-tip { display: none; }
+    path { d: path("M7 7 Q7 14 12 17 Q17 14 17 10 M12 17 V24"); }
+  }
+  .is-reference .version-file path { d: path("M12 0 V7.5"); }
+  .is-reference:has(~ .is-primary) .version-file svg,
+  .is-reference ~ .is-primary .version-file svg { transform: scaleY(-1); }
+
+  /* 只连接相邻行，避免连线穿过其他文件的按钮。 */
+  &:has(.is-primary + .is-reference, .is-reference + .is-primary) {
+    position: relative;
+    :is(.is-primary, .is-reference) .version-file svg { anchor-name: --link-end; }
+    :is(.is-primary, .is-reference):has(+ :is(.is-primary, .is-reference)) .version-file svg {
+      anchor-name: --link-start;
+    }
+    &::after {
+      content: "";
+      position: absolute;
+      top: anchor(--link-start bottom);
+      bottom: anchor(--link-end top);
+      left: anchor(--link-start center);
+      transform: translateX(-50%);
+      width: 1.5px;
+      background: var(--accent);
+      pointer-events: none;
+    }
+  }
+}
 .open-file.link-target {
   background: color-mix(in srgb, var(--accent) 10%, var(--bg));
   outline: 1px solid var(--accent);
