@@ -31,6 +31,10 @@ export class OpenDocuments {
     this.placeholder = this.active;
   }
 
+  find(id?: string) {
+    return id ? this.items.find(doc => doc.id === id) : this.active;
+  }
+
   private addDraft() {
     let name = '未命名';
     let index = 1;
@@ -54,7 +58,7 @@ export class OpenDocuments {
     }
     let target = this.active;
     for (const { id, file, text } of files) {
-      const existing = this.items.find(doc => doc.id === id);
+      const existing = this.find(id);
       if (existing) target = existing;
       else if (text !== undefined) {
         target = createDocument(id, file, fileName(file), text);
@@ -70,8 +74,10 @@ export class OpenDocuments {
     this.active.state = this.editor.view.state;
     this.active.scrollTop = this.workspace.scrollTop;
     this.active = doc;
-    if (doc.state) this.editor.view.setState(doc.state);
-    else this.editor.setDoc(doc.saved);
+    if (doc.state) {
+      this.editor.view.setState(doc.state);
+      doc.state = undefined;
+    } else this.editor.setDoc(doc.saved);
     this.workspace.scrollTop = doc.scrollTop;
     // 首次渲染时长文的高度是估算值，浏览器可能将靠近文末的滚动位置截短。
     if (doc.scrollTop) this.editor.view.requestMeasure({
@@ -81,6 +87,7 @@ export class OpenDocuments {
   }
 
   getText(doc: OpenDocument) {
+    if (!doc.dirty) return doc.saved;
     return doc === this.active ? this.editor.getText() : doc.state?.doc.toString() ?? doc.saved;
   }
 
@@ -133,6 +140,7 @@ export function renderOpenFiles(list: HTMLElement, documents: OpenDocuments,
       '<circle class="branch-tip" cx="7" cy="19.5" r="2.5"/><circle cx="17" cy="7.5" r="2.5"/>',
       () => enqueue('versions', doc.id));
     versions.setAttribute('aria-controls', 'versions');
+    versions.setAttribute('aria-expanded', 'false');
     versions.title += '（拖到其他文档以对比）';
     row.append(button, close, versions);
     return row;

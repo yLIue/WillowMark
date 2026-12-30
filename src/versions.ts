@@ -1,4 +1,3 @@
-import './versions.css';
 import { isolateHistory } from '@codemirror/commands';
 import { desktop, type Snapshot, type VersionRequest } from './desktop';
 import type { EditorHandle } from './editor';
@@ -241,7 +240,7 @@ export function setupVersions(
       panel.hidden = false;
     },
     async history(id: string) {
-      const owner = documents.items.find(item => item.id === id);
+      const owner = documents.find(id);
       if (owner && owner === reference) return snapshots;
       return owner?.file ? (await request({ action: 'list' }, '', owner)).snapshots! : [];
     },

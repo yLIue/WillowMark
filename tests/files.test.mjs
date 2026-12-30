@@ -102,6 +102,22 @@ test('保留 BOM 和 CRLF，写入冲突不覆盖原文也不留下临时文件'
   assert.equal(await readFile(file, 'utf8'), '\ufeff确认覆盖');
 });
 
+test('主进程不重复保留普通正文，混合换行未编辑保存仍逐字节一致', async t => {
+  const { file } = await fixture(t);
+  const ws = new Workspace(null, {});
+  for (const input of ['甲\n乙', '甲\r乙', '\ufeff甲\r\n乙', '甲\r\n乙\n丙', '甲\r乙\r\n丙']) {
+    await writeFile(file, input);
+    const { opened: [{ id, text }] } = await ws.open([file]);
+    if (!input.includes('丙')) assert.equal(ws.documents.get(id).text, undefined);
+    await ws.save(id, text);
+    await ws.save(id, text);
+    assert.equal(await readFile(file, 'utf8'), input);
+    await ws.save(id, '新内容');
+    assert.equal(ws.documents.get(id).text, undefined);
+    await ws.run('release', '', id);
+  }
+});
+
 test('非 UTF-8、二进制和不支持的类型不会打开，原文保持不变', async t => {
   const { file } = await fixture(t);
   const input = Buffer.from([0xff, 0xbb, 0xaa]);

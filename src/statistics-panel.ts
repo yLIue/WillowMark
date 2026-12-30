@@ -1,4 +1,4 @@
-import type { ReferenceText, Statistics, TextSource } from './statistics';
+import { countText, type ReferenceText, type Statistics, type TextSource } from './statistics';
 
 const labels = {
   total: '总字数', han: '汉字', letters: '字母', digits: '数字',
@@ -25,7 +25,7 @@ function showCount(element: HTMLElement, value: number, baseline?: number, statu
 type Target = 'current' | 'reference';
 
 function createCounter(receive: (target: Target, stats: Statistics) => void) {
-  const worker = new Worker(new URL('./statistics.worker.ts', import.meta.url), { type: 'module' });
+  let worker: Worker | undefined;
   const pending = new Map<Target, TextSource>();
   let running: Target | undefined;
 
@@ -34,17 +34,28 @@ function createCounter(receive: (target: Target, stats: Statistics) => void) {
     const [target, source] = pending.entries().next().value!;
     pending.delete(target);
     running = target;
+    worker ??= new Worker(new URL('./statistics.worker.ts', import.meta.url), { type: 'module' });
+    worker.onmessage = ({ data }: MessageEvent<Statistics>) => {
+      if (!pending.has(target)) receive(target, data);
+      running = undefined;
+      runNext();
+    };
     worker.postMessage(source);
   }
 
-  worker.onmessage = ({ data }: MessageEvent<Statistics>) => {
-    if (running && !pending.has(running)) receive(running, data);
-    running = undefined;
-    runNext();
-  };
-
-  return (target: Target, source: TextSource) => {
-    pending.set(target, source);
+  return (target: Target, source?: TextSource) => {
+    if (source && source.text.length > 2048) {
+      pending.set(target, source);
+    } else {
+      // 切回短文时丢弃长文的迟到结果，不影响另一侧的对照请求。
+      pending.delete(target);
+      if (running === target || (!running && worker)) {
+        worker?.terminate();
+        worker = undefined;
+        running = undefined;
+      }
+      if (source) receive(target, countText(source));
+    }
     runNext();
   };
 }
@@ -100,8 +111,8 @@ export function setupStatistics() {
   function compare(source?: ReferenceText) {
     label = source?.label;
     reference = undefined;
-    render();
-    if (source) count('reference', source);
+    count('reference', source);
+    if (!reference) render();
   }
 
   function update(id: string, source: TextSource) {

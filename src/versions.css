@@ -195,13 +195,7 @@
   width: min(420px, 94vw);
   padding: 22px;
   border-radius: 12px;
-  border: 1px solid var(--border);
-  box-shadow: 0 12px 48px #0002;
-  background: var(--bg);
-  color: var(--text);
-  font-size: 13px;
 }
-#version-dialog::backdrop { background: #111a1840; }
 #version-dialog h2 { margin: 0 0 16px; font-size: 17px; }
 #version-dialog :is(input,textarea) {
   display: block;

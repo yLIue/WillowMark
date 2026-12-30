@@ -316,6 +316,55 @@ test('切换对照文本会更新每项差值，取消后只保留当前字数',
   assert.equal(await page.locator('#statistics-list [class^="count-"]').count(), 0);
 });
 
+test('短文不启动统计线程，长文及对照切回短文后旧结果不会覆盖新统计', async t => {
+  const { page } = await blank(t);
+  const count = page.locator('#word-count');
+  await page.keyboard.insertText('柳树');
+  await count.getByText('2 字', { exact: true }).waitFor();
+  assert.equal(page.workers().length, 0);
+  await page.keyboard.insertText('甲'.repeat(3000));
+  await count.getByText('3,002 字', { exact: true }).waitFor();
+  assert.equal(page.workers().length, 1);
+  await page.evaluate(() => {
+    const { statistics, editor } = window.__willowDev;
+    const compare = text => statistics.compare({ text, label: '对照', format: 'markdown' });
+    compare('乙'.repeat(20000));
+    compare('丙');
+    editor.view.dispatch({ changes: { from: 0, to: editor.view.state.doc.length, insert: '春天' } });
+  });
+  await count.getByText('2 字+1', { exact: true }).waitFor();
+  await page.keyboard.insertText('好'.repeat(3000));
+  await count.getByText('3,002 字+3,001', { exact: true }).waitFor();
+});
+
+test('隐藏的大纲按需生成，重新打开定位到最新正文', async t => {
+  const { page, selection } = await blank(t);
+  await page.keyboard.insertText('# 春天');
+  const links = page.locator('.outline-link');
+  assert.equal(await links.count(), 0);
+  await page.click('[data-tab=outline]');
+  assert.equal(await links.textContent(), '春天');
+  await page.click('[data-tab=files]');
+  await page.locator('.cm-content').focus();
+  await page.keyboard.insertText('\n\n## 柳树');
+  await page.click('[data-tab=outline]');
+  await links.last().click();
+  assert.deepEqual(await selection(), [9, 9, '']);
+});
+
+test('从普通文本进入内嵌 HTML 后能补全结束标签并撤销', async t => {
+  const { page, type, text, key } = await blank(t);
+  await type('<div');
+  await page.waitForFunction(() => {
+    const { state } = window.__willowDev.editor.view;
+    return state.tree.resolveInner(2, 1).name === 'TagName';
+  });
+  await type('>');
+  assert.equal(await text(), '<div></div>');
+  await key(mod + '+z');
+  assert.doesNotMatch(await text(), /<\/div>/);
+});
+
 test('从标题草稿到列表，链接和行内格式只在编辑时显示标记', async t => {
   const { page, type, key, text } = await blank(t);
   await type('# Typora');

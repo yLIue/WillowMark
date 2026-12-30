@@ -2,7 +2,6 @@ const path = require('node:path');
 const fs = require('node:fs/promises');
 const { randomUUID } = require('node:crypto');
 const { blank, extensions, readDocument, saveDocument, FolderTree } = require('./files.cjs');
-const { versions } = require('./versions.cjs');
 
 const filters = [
   { name: 'Markdown', extensions: extensions.filter(ext => ext !== 'txt') },
@@ -22,6 +21,11 @@ class Workspace {
   constructor(win, dialog) {
     this.win = win;
     this.dialog = dialog;
+  }
+
+  // 原始字节用于冲突检测。只有混合换行需要额外保留正文，用来识别未改动的另存。
+  cache(id, doc) {
+    this.documents.set(id, doc.mixed ? doc : { ...doc, text: undefined });
   }
 
   async pick(folder) {
@@ -52,7 +56,7 @@ class Workspace {
       try {
         const doc = await readDocument(file);
         const id = randomUUID();
-        this.documents.set(id, doc);
+        this.cache(id, doc);
         opened.push({ id, file, text: doc.text });
       } catch (error) {
         errors.push(path.basename(file) + '：' + error.message);
@@ -86,13 +90,14 @@ class Workspace {
       if (response !== 2) return {};
       next = await saveDocument(doc, file, text, true);
     }
-    this.documents.set(id, next);
+    this.cache(id, next);
     return { saved: file };
   }
 
   async run(action, text, id, external, request) {
     if (typeof text !== 'string') throw new Error('无效的文档内容。');
     if (action === 'version') {
+      const { versions } = require('./versions.cjs');
       return versions(this.documents.get(id)?.file, this.tree.root, request, text);
     }
     if (action === 'save' || action === 'saveAs') {

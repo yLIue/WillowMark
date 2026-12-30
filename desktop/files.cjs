@@ -22,10 +22,12 @@ async function readDocument(file) {
     throw new Error('文件不是有效的 UTF-8 文本，请先转换编码。');
   }
   if (content.includes('\0')) throw new Error('该文件包含二进制内容。');
+  const eol = content.match(/\r\n|\r|\n/)?.[0] ?? '\n';
+  const mixed = eol === '\n' ? content.includes('\r')
+    : eol === '\r' ? content.includes('\n') : /\r(?!\n)|(?<!\r)\n/.test(content);
   return {
-    file, original,
+    file, original, eol, mixed,
     bom: original.subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf])),
-    eol: content.match(/\r\n|\r|\n/)?.[0] ?? '\n',
     text: content.replace(/\r\n?/g, '\n'),
   };
 }
@@ -60,7 +62,7 @@ async function saveDocument(doc, file, text, overwrite = false) {
   } finally {
     await fs.rm(temp, { force: true });
   }
-  return { ...doc, file, text, original };
+  return { ...doc, file, text, original, mixed: doc.mixed && original === doc.original };
 }
 
 // 树节点以会话内的标识符访问。只按需读取展开的目录。

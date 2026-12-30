@@ -138,6 +138,9 @@ function launch() {
   win.loadFile(entry);
 }
 
+// Windows 文本窗口默认采用软件渲染，高刷屏或图像密集文档可显式开启 GPU。
+if (process.platform === 'win32' && !process.argv.includes('--willow-gpu')) app.disableHardwareAcceleration();
+
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
