@@ -397,6 +397,7 @@ body {
 }
 #editor-host .cm-lineNumbers .cm-gutterElement { padding: 0 1em 0 0; }
 #editor-host .cm-line { padding: 0; }
+#editor-host .cm-line.cm-paragraph-gap { line-height: .65; }
 #editor-host .cm-source-code { font-family: var(--code-font); }
 #editor-host .cm-cursor,
 #editor-host .cm-dropCursor { border-left: 1.5px solid var(--text); }

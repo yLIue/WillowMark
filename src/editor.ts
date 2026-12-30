@@ -13,13 +13,14 @@ import { tags } from '@lezer/highlight';
 import { markdown, markdownLanguage, pasteURLAsLink } from '@codemirror/lang-markdown';
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
 import { livePreview } from './live-preview';
+import { markdownParagraphs } from './paragraphs';
 import { writingKeys } from './writing';
 
 export interface EditorHandle {
   view: EditorView;
   getText(): string;
   setDoc(text: string): void;
-  setSource(source: boolean): void;
+  setMode(source: boolean, format: 'markdown' | 'text'): void;
   focus(): void;
   reveal(pos: number): void;
   destroy(): void;
@@ -31,12 +32,13 @@ export function createLiveEditor(
   onChange: (text: string) => void,
 ): EditorHandle {
   const mode = new Compartment();
-  const preview = [
+  const textPreview = [
     livePreview,
     writingKeys,
     pasteURLAsLink,
     EditorView.contentAttributes.of({ 'aria-label': '实时预览编辑器' }),
   ];
+  const preview = [textPreview, markdownParagraphs];
   const source = [
     lineNumbers(),
     syntaxHighlighting(HighlightStyle.define([
@@ -89,8 +91,11 @@ export function createLiveEditor(
     setDoc(text: string) {
       view.setState(makeState(text));
     },
-    setSource(enabled) {
-      view.dispatch({ effects: mode.reconfigure(enabled ? source : preview), scrollIntoView: true });
+    setMode(enabled, format) {
+      const next = enabled ? source : format === 'text' ? textPreview : preview;
+      if (mode.get(view.state) !== next) {
+        view.dispatch({ effects: mode.reconfigure(next), scrollIntoView: true });
+      }
     },
     focus() {
       view.focus();
