@@ -13,6 +13,10 @@ export interface OpenDocument {
   state?: EditorState;
 }
 
+export function documentFormat(doc: OpenDocument) {
+  return /\.txt$/i.test(doc.file) ? 'text' : 'markdown';
+}
+
 function createDocument(id: string, file: string, name: string, saved: string): OpenDocument {
   return { id, name, file, saved, dirty: false, source: false, scrollTop: 0 };
 }
@@ -113,6 +117,7 @@ export function renderOpenFiles(list: HTMLElement, documents: OpenDocuments,
   const rows = documents.items.map(doc => {
     const row = document.createElement('div');
     row.className = 'open-file';
+    row.dataset.id = doc.id;
     row.classList.toggle('is-active', doc === documents.active);
     const button = fileRow(doc.name, doc.file);
     const label = document.createElement('span');
@@ -125,9 +130,10 @@ export function renderOpenFiles(list: HTMLElement, documents: OpenDocuments,
       '<path d="M6 6l12 12M18 6 6 18"/>', () => enqueue('closeDoc', doc.id));
     const versions = fileActionButton('version-file', '版本管理 · ' + doc.name,
       '<path d="M7 7v10c0-5 10-1 10-7"/><circle cx="7" cy="4.5" r="2.5"/>' +
-      '<circle cx="7" cy="19.5" r="2.5"/><circle cx="17" cy="7.5" r="2.5"/>',
+      '<circle class="branch-tip" cx="7" cy="19.5" r="2.5"/><circle cx="17" cy="7.5" r="2.5"/>',
       () => enqueue('versions', doc.id));
     versions.setAttribute('aria-controls', 'versions');
+    versions.title += '（拖到其他文档以对比）';
     row.append(button, close, versions);
     return row;
   });

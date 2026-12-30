@@ -2,9 +2,11 @@ import './versions.css';
 import { isolateHistory } from '@codemirror/commands';
 import { desktop, type Snapshot, type VersionRequest } from './desktop';
 import type { EditorHandle } from './editor';
-import type { OpenDocument } from './open-documents';
+import { documentFormat, type OpenDocument, type OpenDocuments } from './open-documents';
+import type { ReferenceText } from './statistics';
 import { compareTexts } from './comparison/diff';
 import { createRail } from './comparison/rail';
+import { versionChoice } from './comparison/file-links';
 
 const el = (id: string) => document.getElementById(id)!;
 
@@ -33,8 +35,9 @@ async function ask(action: 'create' | 'edit' | 'restore', snapshot?: Snapshot) {
 
 export function setupVersions(
   editor: EditorHandle,
+  documents: OpenDocuments,
   enqueue: (action: string, id?: string) => void,
-  onReference: (reference?: { label: string; text: string }) => void,
+  onReference: (reference?: ReferenceText) => void,
 ) {
   const panel = el('versions');
   const list = el('version-list');
@@ -43,6 +46,7 @@ export function setupVersions(
   const rail = createRail(editor);
   const selections = new WeakMap<OpenDocument, { file: string; id: string }>();
   let doc: OpenDocument | undefined;
+  let reference: OpenDocument | undefined;
   let file = '';
   let snapshots: Snapshot[] = [];
   let baseline: { id: string; text: string } | undefined;
@@ -51,8 +55,8 @@ export function setupVersions(
   el('version-close').onclick = () => enqueue('versions');
   create.onclick = () => enqueue(doc?.file ? 'version:create' : 'save');
 
-  async function request(input: VersionRequest, text = '') {
-    const result = await desktop!.run('version', text, doc!.id, input);
+  async function request(input: VersionRequest, text = '', owner = doc!) {
+    const result = await desktop!.run('version', text, owner.id, input);
     if (result.error) throw new Error(result.error);
     return result;
   }
@@ -62,34 +66,29 @@ export function setupVersions(
     el('comparison').hidden = !baseline;
     if (!baseline) return rail();
     const current = editor.getText();
-    rail(compareTexts(baseline.text, current));
+    rail(compareTexts(baseline.text, current), !!reference);
     const restore = list.querySelector<HTMLButtonElement>('.version-restore');
     if (restore) restore.disabled = baseline.text === current;
   }
 
   function renderList() {
-    el('version-heading').textContent = '快照历史 · ' + snapshots.length;
-    list.replaceChildren(...snapshots.map(snapshot => {
-      const active = snapshot.id === baseline?.id;
+    el('version-heading').textContent = reference ? '对照版本' : '快照历史 · ' + snapshots.length;
+    const options = reference ? [undefined, ...snapshots] : snapshots;
+    list.replaceChildren(...options.map(snapshot => {
+      const id = snapshot?.id ?? '';
+      const active = id === baseline?.id;
       const item = document.createElement('div');
       item.className = 'snapshot' + (active ? ' is-selected' : '');
-      const select = document.createElement('button');
-      select.className = 'snapshot-select';
-      select.setAttribute('aria-pressed', String(active));
+      const select = versionChoice(snapshot, active);
       select.title = '对照此版本';
-      select.onclick = () => enqueue('version:select', snapshot.id);
-      const title = document.createElement('strong');
-      title.textContent = snapshot.title;
-      const time = document.createElement('time');
-      time.textContent = new Date(snapshot.created).toLocaleString('zh-CN', { hour12: false });
-      select.append(title, time);
-      if (snapshot.description) {
+      select.onclick = () => enqueue(reference ? 'version:reference' : 'version:select', id);
+      if (snapshot?.description) {
         const detail = document.createElement('span');
         detail.textContent = snapshot.description;
         select.append(detail);
       }
       item.append(select);
-      if (active) {
+      if (active && snapshot && !reference) {
         const actions = document.createElement('div');
         actions.className = 'version-actions';
         const label = document.createElement('span');
@@ -113,7 +112,7 @@ export function setupVersions(
 
   function select({ id, title }: Snapshot, text: string) {
     baseline = { id, text };
-    onReference({ label: title, text });
+    onReference({ label: title, text, format: documentFormat(doc!) });
     selections.set(doc!, { file, id });
     renderList();
     compare();
@@ -127,14 +126,60 @@ export function setupVersions(
     renderList();
   }
 
+  function markFiles() {
+    for (const row of document.querySelectorAll<HTMLElement>('.open-file')) {
+      const linked = row.dataset.id === reference?.id;
+      row.classList.toggle('is-reference', linked);
+      const button = row.querySelector<HTMLElement>('.version-file')!;
+      button.setAttribute('aria-expanded', String(!panel.hidden && row.dataset.id === doc?.id));
+      if (linked) button.dataset.snapshot = baseline?.id ?? '';
+      else delete button.dataset.snapshot;
+    }
+  }
+
+  function heading(active: OpenDocument) {
+    const title = reference ? '文件对比' : '版本管理';
+    el('version-title').textContent = title;
+    panel.setAttribute('aria-label', title);
+    el('version-close').setAttribute('aria-label', '关闭' + title);
+    el('version-file').textContent = (reference ? '主文件 · ' : '') + active.name;
+    el('version-file').title = active.file;
+    el('reference-file').hidden = !reference;
+    el('reference-file').textContent = reference ? '对照 · ' + reference.name : '';
+    el('reference-file').title = reference?.file ?? '';
+    create.hidden = !!reference;
+  }
+
+  async function selectReference(id = '') {
+    const owner = reference!;
+    const snapshot = snapshots.find(item => item.id === id);
+    if (id && !snapshot) throw new Error('找不到所选对照快照，请重新选择。');
+    const text = snapshot ? (await request({ action: 'read', id }, '', owner)).content! : documents.getText(owner);
+    baseline = { id, text };
+    const label = owner.name + ' · ' + (snapshot?.title ?? '当前内容');
+    onReference({ label, text, format: documentFormat(owner) });
+    renderList();
+    compare();
+  }
+
+  function close() {
+    panel.hidden = true;
+    doc = reference = undefined;
+    clear();
+  }
+
   async function sync(active: OpenDocument) {
-    document.querySelector('.open-file.is-active .version-file')?.setAttribute('aria-expanded', String(!panel.hidden));
-    if (panel.hidden || (doc === active && file === active.file)) return;
+    if (panel.hidden) return;
+    if (reference) {
+      if (doc !== active || !documents.items.includes(reference)) close();
+      else heading(active);
+      return;
+    }
+    if (doc === active && file === active.file) return;
     doc = active;
     file = active.file;
     clear();
-    el('version-file').textContent = doc.name;
-    el('version-file').title = file;
+    heading(active);
     create.textContent = file ? '保存快照' : '先保存文档';
     notice.textContent = file ? '正在读取快照…' : '保存文档后就能为它创建快照。';
     if (!file) return;
@@ -150,6 +195,13 @@ export function setupVersions(
   }
 
   async function run(action: string, id?: string) {
+    if (reference) {
+      if (action === 'reference') {
+        notice.textContent = '';
+        await selectReference(id);
+      }
+      return;
+    }
     if (action === 'create') {
       const fields = await ask('create');
       if (!fields) return;
@@ -168,7 +220,7 @@ export function setupVersions(
       const fields = await ask('edit', snapshot);
       if (!fields) return;
       Object.assign(snapshot, (await request({ action, id, ...fields })).snapshot);
-      if (baseline?.id === id) onReference({ label: snapshot.title, text: baseline.text });
+      if (baseline?.id === id) onReference({ label: snapshot.title, text: baseline.text, format: documentFormat(doc!) });
       renderList();
     } else if (action === 'restore' && baseline?.id === id && await ask('restore', snapshot)) {
       const { view } = editor;
@@ -182,11 +234,36 @@ export function setupVersions(
   }
 
   return {
-    toggle(active: OpenDocument) {
-      panel.hidden = !panel.hidden && doc === active;
-      if (panel.hidden) {
-        doc = undefined;
-        clear();
+    toggle(active: OpenDocument, dismiss: boolean) {
+      if (dismiss || (!reference && doc === active)) return close();
+      if (reference) close();
+      panel.hidden = false;
+    },
+    async history(id: string) {
+      const owner = documents.items.find(item => item.id === id);
+      if (owner && owner === reference) return snapshots;
+      return owner?.file ? (await request({ action: 'list' }, '', owner)).snapshots! : [];
+    },
+    async link(target: OpenDocument, snapshot?: string) {
+      panel.hidden = false;
+      doc = documents.active;
+      reference = target;
+      clear();
+      heading(doc);
+      notice.textContent = '';
+      try {
+        if (!snapshot) await selectReference();
+        if (target.file) {
+          const result = await request({ action: 'list' }, '', target);
+          snapshots = result.snapshots!;
+          if (result.damaged) notice.textContent = '已跳过 ' + result.damaged + ' 条损坏的快照记录。';
+          renderList();
+        }
+        if (snapshot) await selectReference(snapshot);
+      } catch (error) {
+        notice.textContent = error instanceof Error ? error.message : '无法读取对照版本。';
+      } finally {
+        markFiles();
       }
     },
     changed() {
@@ -194,12 +271,15 @@ export function setupVersions(
       clearTimeout(timer);
       timer = window.setTimeout(compare, 150);
     },
-    async perform(active: OpenDocument, action = '', id?: string) {
+    async perform(action: string, id?: string) {
+      const active = documents.active;
       try {
         await sync(active);
         if (action.startsWith('version:') && doc === active) await run(action.slice(8), id);
       } catch (error) {
         notice.textContent = error instanceof Error ? error.message : '版本操作失败，请重试。';
+      } finally {
+        markFiles();
       }
     },
   };

@@ -6,6 +6,60 @@
 .whitespace { --change: var(--space); }
 
 .version-file:hover, .version-file[aria-expanded="true"] { background: var(--bg); color: var(--accent); }
+.version-file { touch-action: none; }
+.version-file.link-source :is(path, .branch-tip) { visibility: hidden; }
+.open-file.is-reference .version-file, .open-file.link-target .version-file,
+.open-file .version-file.link-source {
+  opacity: 1;
+  color: var(--accent);
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 48%, transparent);
+}
+.open-file.is-reference { box-shadow: inset 3px 0 var(--accent); }
+.open-file.link-target {
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg));
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+#file-link, #file-link svg {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 21;
+}
+#file-link svg { stroke: var(--accent); fill: none; stroke-width: 1.5; }
+#file-link circle { fill: var(--bg); stroke-width: 2; }
+#file-link path { stroke-linecap: round; }
+@media (prefers-reduced-motion: no-preference) {
+  #file-link path { stroke-dasharray: 5 3; animation: link-flow .65s linear infinite; }
+}
+@keyframes link-flow { to { stroke-dashoffset: -16; } }
+#reference-picker {
+  position: fixed;
+  z-index: 20;
+  width: 232px;
+  padding: 6px;
+  font-size: 13px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--bg);
+  box-shadow: 0 5px 24px #0002;
+}
+#reference-picker > strong {
+  display: block;
+  padding: 6px 9px 10px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+}
+#reference-picker > div { max-height: min(300px, 55vh); overflow: auto; }
+#reference-picker button { border-radius: 5px; }
+#reference-picker button[aria-pressed="true"] { color: var(--accent); background: var(--hover-bg); }
+#reference-picker button:hover, #reference-picker button.link-choice { outline: 1px solid var(--accent); }
 .focus :is(#versions, #change-rail, #change-tooltip) { display: none; }
 
 #versions {
@@ -25,7 +79,7 @@
 }
 .version-header { justify-content: space-between; }
 .version-header h2 { margin: 0; font-size: 15px; }
-#version-file {
+#version-file, #reference-file {
   margin: 2px 0 14px;
   color: var(--muted);
   white-space: nowrap;
@@ -33,6 +87,8 @@
   text-overflow: ellipsis;
   flex: none;
 }
+#version-file:has(+ #reference-file:not([hidden])) { margin-bottom: 4px; color: var(--text); }
+#reference-file { margin-bottom: 0; color: var(--accent); }
 #snapshot-create, #version-accept {
   flex-shrink: 0;
   color: var(--bg);

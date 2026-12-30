@@ -4,9 +4,10 @@ import { setupClipboard } from './clipboard';
 import { setupFonts } from './fonts';
 import { setupStatistics } from './statistics-panel';
 import { setupVersions } from './versions';
+import { setupFileLinks } from './comparison/file-links';
 import { getOutline } from './document';
 import { desktop, fileRow, renderTree } from './desktop';
-import { OpenDocuments, markDirty, renderOpenFiles, type OpenDocument } from './open-documents';
+import { OpenDocuments, documentFormat, markDirty, renderOpenFiles, type OpenDocument } from './open-documents';
 import type { Folder } from './desktop';
 
 const el = (id: string) => document.getElementById(id)!;
@@ -39,11 +40,23 @@ const editor = createLiveEditor(host, desktop ? '' : localStorage.getItem(draftK
 const documents = new OpenDocuments(editor, el('workspace'));
 const copyMarkdown = setupClipboard(editor.view);
 const statistics = setupStatistics();
-const activeFormat = () => /\.txt$/i.test(documents.active.file) ? 'text' : 'markdown';
-const versions = setupVersions(editor, enqueue, reference => {
-  statistics.compare(reference && { ...reference, format: activeFormat() });
-});
+const activeFormat = () => documentFormat(documents.active);
+const versions = setupVersions(editor, documents, enqueue, statistics.compare);
+if (desktop) setupFileLinks(list, id => serial(() => versions.history(id)), compareFiles,
+  id => enqueue('version:reference', id));
 setupFonts(editor.view);
+
+function compareFiles(source: string, target: string, snapshot?: string) {
+  enqueue(async () => {
+    const primary = documents.items.find(item => item.id === source);
+    const reference = documents.items.find(item => item.id === target);
+    if (!primary || !reference || primary === reference) return;
+    documents.activate(primary);
+    showActive();
+    await versions.link(reference, snapshot);
+    editor.focus();
+  });
+}
 
 function updateDocument(text: string) {
   const { id, file, dirty, name: title, source } = documents.active;
@@ -202,7 +215,7 @@ async function performAction(action: string, id?: string) {
     const doc = id ? documents.items.find(item => item.id === id) : documents.active;
     if (doc) {
       documents.activate(doc);
-      if (action === 'versions') versions.toggle(doc);
+      if (action === 'versions') versions.toggle(doc, !id);
       showActive();
     }
   } else if (!action.startsWith('version:')) {
@@ -221,7 +234,7 @@ async function perform(action: string, id?: string) {
     await performAction(action, id);
   } finally {
     // 批量打开时可能只有部分文件成功，仍需同步已激活文档的对照版本。
-    if (desktop) await versions.perform(documents.active, action, id);
+    if (desktop) await versions.perform(action, id);
   }
   editor.focus();
 }
@@ -236,13 +249,20 @@ function askToSave(name: string) {
   });
 }
 
-function enqueue(action: string, id?: string) {
+// 桌面端一次只接受一个请求，悬停读取历史也要和文件操作串行。
+function serial<T>(task: () => Promise<T>) {
+  const result = pending.then(task);
+  pending = result.then(() => {}, () => {});
+  return result;
+}
+
+function enqueue(action: string | (() => Promise<void>), id?: string) {
   if ((saveDialog.open || versionDialog.open) && action !== 'external') return;
   if (action === 'close') {
     if (closePending) return;
     closePending = true;
   }
-  pending = pending.then(() => perform(action, id)).catch(error => {
+  serial(typeof action === 'string' ? () => perform(action, id) : action).catch(error => {
     alert(error.message);
     editor.focus();
   }).finally(() => {

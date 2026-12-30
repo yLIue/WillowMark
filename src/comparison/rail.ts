@@ -15,7 +15,7 @@ function previewEdits(before: string, after: string) {
   ].filter(edit => edit.value);
 }
 
-function preview(tooltip: HTMLElement, change: TextChange) {
+function preview(tooltip: HTMLElement, change: TextChange, linked: boolean) {
   // 长段落的改动常在末尾。截取首处差异附近的文字，保留一点前文。
   const [oldLine = ''] = change.before, [newLine = ''] = change.after;
   let common = 0;
@@ -39,7 +39,9 @@ function preview(tooltip: HTMLElement, change: TextChange) {
     const row = document.createElement('div');
     row.className = removed ? 'deletion' : 'addition';
     const label = document.createElement('strong');
-    label.textContent = removed ? '− 快照 · 第 ' + change.previousLine + ' 行' : '+ 当前 · 第 ' + change.line + ' 行';
+    label.textContent = removed
+      ? (linked ? '− 对照' : '− 快照') + ' · 第 ' + change.previousLine + ' 行'
+      : (linked ? '+ 主文件' : '+ 当前') + ' · 第 ' + change.line + ' 行';
     const code = document.createElement('pre');
     for (const edit of edits) {
       if (removed ? edit.added : edit.removed) continue;
@@ -95,9 +97,9 @@ export function createRail(editor: EditorHandle) {
   const observer = new ResizeObserver(measure);
   for (const node of [workspace, view.contentDOM, rail]) observer.observe(node);
 
-  function show(index: number) {
+  function show(index: number, linked: boolean) {
     const rect = rail.children[index].getBoundingClientRect();
-    preview(tooltip, changes[index]);
+    preview(tooltip, changes[index], linked);
     tooltip.hidden = false;
     tooltip.style.right = innerWidth - rect.left + 8 + 'px';
     tooltip.style.top = Math.max(8, Math.min(rect.top, innerHeight - tooltip.offsetHeight - 8)) + 'px';
@@ -116,12 +118,12 @@ export function createRail(editor: EditorHandle) {
   prev.onclick = () => jump(selected < 0 ? -1 : selected - 1);
   next.onclick = () => jump(selected + 1);
 
-  return function render(nextChanges?: TextChange[]) {
+  return function render(nextChanges?: TextChange[], linked = false) {
     changes = nextChanges ?? [];
     selected = -1;
     tooltip.hidden = true;
     rail.hidden = !nextChanges;
-    counter.textContent = changes.length ? changes.length + ' 处差异' : '与快照一致';
+    counter.textContent = changes.length ? changes.length + ' 处差异' : linked ? '与对照一致' : '与快照一致';
     prev.disabled = next.disabled = !changes.length;
     rail.replaceChildren(...changes.map((change, i) => {
       const marker = document.createElement('button');
@@ -131,7 +133,7 @@ export function createRail(editor: EditorHandle) {
       const label = { addition: '增加', deletion: '删除', whitespace: '空白变化' }[change.kind];
       marker.setAttribute('aria-label', '第 ' + change.line + ' 行，' + label);
       marker.setAttribute('aria-describedby', tooltip.id);
-      marker.onmouseenter = marker.onfocus = () => show(i);
+      marker.onmouseenter = marker.onfocus = () => show(i, linked);
       marker.onmouseleave = marker.onblur = () => { tooltip.hidden = true; };
       marker.onclick = () => jump(i);
       return marker;
