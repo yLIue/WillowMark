@@ -437,6 +437,52 @@ test('段中分段后，方向键、退格与撤销都按一个段落边界操�
   assert.equal(await text(), '甲乙');
 });
 
+test('预览中点击或用方向键经过标题下的分隔空行，光标直接到正文', async t => {
+  const { page, key, text, selection } = await blank(t);
+  const title = '## 写作/翻译';
+  const doc = title + '\n\n我给你推荐一个旅游景点';
+  const body = title.length + 2;
+  await selectMarkdown(page, doc, title.length, title.length);
+  await key('ArrowRight');
+  assert.deepEqual(await selection(), [body, body, '']);
+  await key('ArrowLeft');
+  assert.deepEqual(await selection(), [title.length, title.length, '']);
+  await page.locator('.cm-paragraph-gap').click();
+  assert.deepEqual(await selection(), [body, body, '']);
+  assert.equal(await text(), doc);
+  await key('Backspace');
+  assert.equal(await text(), doc.replace('\n\n', ''));
+  await key(mod + '+z');
+  assert.equal(await text(), doc);
+});
+
+test('源码能定位标题下的空行，切回预览后输入不会写进分隔行', async t => {
+  const { page, key, text, selection } = await blank(t);
+  await selectMarkdown(page, '# 甲\n\n乙', 3, 3);
+  await key(mod + '+/');
+  await key('ArrowRight');
+  assert.deepEqual(await selection(), [4, 4, '']);
+  await key(mod + '+/');
+  await page.keyboard.insertText('丙');
+  assert.equal(await text(), '# 甲\n\n丙乙');
+});
+
+test('标题后回车形成分隔行时跳到正文，只跳过第一行留白', async t => {
+  const { page, key, text, selection } = await blank(t);
+  const title = '###### 标题';
+  await selectMarkdown(page, title + '\n正文', title.length, title.length);
+  await key('Enter');
+  assert.equal(await text(), title + '\n\n正文');
+  assert.deepEqual(await selection(), [title.length + 2, title.length + 2, '']);
+
+  const doc = title + '\n\n\n正文\n~~~\n## 示例\n\n代码\n~~~';
+  await selectMarkdown(page, doc, title.length, title.length);
+  assert.equal(await page.locator('.cm-paragraph-gap').count(), 1);
+  await key('ArrowRight');
+  await page.keyboard.insertText('新段');
+  assert.equal(await text(), doc.replace('\n\n\n', '\n\n新段\n'));
+});
+
 test('旧文档只压缩段间空行，代码空行和引用续行保持原样', async t => {
   const { page, key, text } = await blank(t);
   const doc = '甲\n\n乙\n丙\n\n~~~\nx\n\ny\n~~~\n> 引用';

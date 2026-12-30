@@ -1,5 +1,5 @@
-import { StateField } from '@codemirror/state';
-import type { EditorState, Range, StateCommand } from '@codemirror/state';
+import { EditorSelection, EditorState, StateField } from '@codemirror/state';
+import type { Range, StateCommand } from '@codemirror/state';
 import { isolateHistory } from '@codemirror/commands';
 import { syntaxTree } from '@codemirror/language';
 import { Decoration, EditorView, keymap } from '@codemirror/view';
@@ -29,7 +29,7 @@ function paragraphGaps(state: EditorState) {
   const lines: Range<Decoration>[] = [];
   const boundaries: Range<Decoration>[] = [];
   for (let block = syntaxTree(state).topNode.firstChild; block; block = block.nextSibling) {
-    if (block.name !== 'Paragraph') continue;
+    if (block.name !== 'Paragraph' && !block.name.startsWith('ATXHeading')) continue;
     const end = block.to;
     if (state.doc.sliceString(end, end + 2) !== '\n\n') continue;
     lines.push(gap.range(end + 1));
@@ -49,6 +49,24 @@ const gaps = StateField.define<ReturnType<typeof paragraphGaps>>({
     EditorView.decorations.from(field, value => value.lines),
     EditorView.atomicRanges.of(view => view.state.field(field).boundaries),
   ],
+});
+
+// 切回预览或编辑后，原地保留的光标不会经过 atomicRanges。按新状态跳过分隔行。
+export const skipParagraphGaps = EditorState.transactionFilter.of(tr => {
+  const field = tr.state.field(gaps, false);
+  if (!field?.boundaries.size) return tr;
+  const selection = tr.newSelection;
+  const ranges = selection.ranges.map(range => {
+    if (!range.empty) return range;
+    const pos = range.head;
+    let cursor = range;
+    field.boundaries.between(pos, pos, (from, to) => {
+      if (from < pos && pos < to) cursor = EditorSelection.cursor(to);
+    });
+    return cursor;
+  });
+  if (ranges.every((range, i) => range === selection.ranges[i])) return tr;
+  return [tr, { selection: EditorSelection.create(ranges, selection.mainIndex), sequential: true }];
 });
 
 // Shift+Enter 沿用 CodeMirror 的单次换行。

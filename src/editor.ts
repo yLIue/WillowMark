@@ -13,7 +13,7 @@ import { tags } from '@lezer/highlight';
 import { markdown, markdownLanguage, pasteURLAsLink } from '@codemirror/lang-markdown';
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
 import { livePreview } from './live-preview';
-import { markdownParagraphs } from './paragraphs';
+import { markdownParagraphs, skipParagraphGaps } from './paragraphs';
 import { writingKeys } from './writing';
 
 export interface EditorHandle {
@@ -64,6 +64,7 @@ export function createLiveEditor(
     highlightSelectionMatches(),
     markdown({ base: markdownLanguage, addKeymap: false, pasteURLAsLink: false }),
     EditorView.lineWrapping,
+    skipParagraphGaps,
     mode.of(preview),
     keymap.of([...defaultKeymap.filter(binding => binding.key !== 'Mod-/'), ...historyKeymap, ...searchKeymap]),
   ];
