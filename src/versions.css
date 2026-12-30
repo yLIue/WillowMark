@@ -5,9 +5,6 @@
 .deletion { --change: var(--removed); }
 .whitespace { --change: var(--space); }
 
-.version-file { flex: 0 0 23px; height: 23px; opacity: 0; }
-.version-file svg { width: 16px; height: 16px; }
-.open-file:is(:hover, :focus-within, .is-active) .version-file { opacity: 1; }
 .version-file:hover, .version-file[aria-expanded="true"] { background: var(--bg); color: var(--accent); }
 .focus :is(#versions, #change-rail, #change-tooltip) { display: none; }
 
@@ -167,8 +164,7 @@
 }
 #change-tooltip mark { color: inherit; background: color-mix(in srgb, var(--change) 25%, transparent); }
 @media (max-width: 960px) {
-  #app:has(#versions:not([hidden])) #sidebar { flex-basis: 188px; width: 188px; }
-  #app:has(#versions:not([hidden])).sidebar-collapsed #sidebar { flex-basis: 0; width: 0; }
+  #app:has(#versions:not([hidden])) #sidebar { --sidebar-width: 188px; }
   #app:has(#versions:not([hidden])) #editor-wrap { padding-inline: 20px; }
   #app:has(#versions:not([hidden])) #blank-hint { left: 22px; }
 }

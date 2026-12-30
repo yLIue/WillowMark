@@ -79,9 +79,14 @@ function selectTab(tab: string) {
   el('outline-panel').classList.toggle('is-hidden', tab !== 'outline');
 }
 
+function setSidebarOpen(open: boolean) {
+  root.classList.remove('focus');
+  el('sidebar').inert = !open;
+  el('sidebar-toggle').setAttribute('aria-expanded', String(open));
+}
+
 function updateFiles(reveal = false) {
   if (!desktop) {
-    el('open-heading').textContent = '当前文档';
     const row = fileRow('未命名', '');
     row.classList.add('is-active');
     row.onclick = () => editor.focus();
@@ -97,7 +102,6 @@ function updateFiles(reveal = false) {
 
 function updateTree(folder: Folder) {
   el('folder-panel').hidden = false;
-  el('drop-hint').hidden = true;
   el('folder-name').textContent = folder.name;
   renderTree(el('folder-tree'), folder.items, () => documents.active.file, id => enqueue('entry', id), expanded);
 }
@@ -161,8 +165,7 @@ async function fileAction(action: string, id?: string) {
     if (result.folder) {
       if (action !== 'refresh') {
         expanded.clear();
-        root.classList.remove('focus');
-        el('app').classList.remove('sidebar-collapsed');
+        setSidebarOpen(true);
         selectTab('files');
       }
       folder = result.folder;
@@ -174,8 +177,7 @@ async function fileAction(action: string, id?: string) {
 
 async function performAction(action: string, id?: string) {
   if (action === 'sidebar') {
-    root.classList.remove('focus');
-    el('app').classList.toggle('sidebar-collapsed');
+    setSidebarOpen(el('sidebar').inert);
   } else if (action === 'focus') {
     el('statistics').hidePopover();
     root.classList.toggle('focus');

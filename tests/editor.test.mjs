@@ -58,6 +58,38 @@ test('快照对比逐行区分相邻的同向修改，插入或删除一行不�
   ]);
 });
 
+test('侧栏收起时整栏滑出，窄窗口切换版本面板不会留下空隙', async t => {
+  const { page } = await blank(t);
+  await page.setViewportSize({ width: 900, height: 600 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const sidebar = page.locator('#sidebar');
+  const toggle = page.locator('#sidebar-toggle');
+  const workspace = page.locator('#workspace');
+  const width = (await sidebar.boundingBox()).width;
+  await toggle.click();
+  await sidebar.waitFor({ state: 'hidden' });
+  assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+  assert.equal((await workspace.boundingBox()).x, 0);
+  const offset = await page.evaluate(() => {
+    const panel = document.querySelector('#sidebar');
+    document.querySelector('#versions').hidden = false;
+    const motions = panel.getAnimations();
+    for (const motion of motions) {
+      motion.currentTime = motion.effect.getTiming().duration / 2;
+    }
+    const left = document.querySelector('#workspace').getBoundingClientRect().left;
+    for (const motion of motions) motion.finish();
+    return left;
+  });
+  assert.equal(offset, 0);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await toggle.click();
+  assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
+  const narrow = (await sidebar.boundingBox()).width;
+  assert.ok(narrow > 0 && narrow < width);
+  assert.equal((await workspace.boundingBox()).x, narrow);
+});
+
 async function blank(t) {
   const page = await browser.newPage();
   const errors = [];
