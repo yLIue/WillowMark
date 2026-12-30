@@ -33,6 +33,43 @@ function kindOf(before: string[], after: string[]): ChangeKind {
   return countCharacters(oldText) > countCharacters(newText) ? 'deletion' : 'addition';
 }
 
+export function commonEdges(a: string, b: string) {
+  const limit = Math.min(a.length, b.length);
+  let head = 0, tail = 0;
+  while (head < limit && a[head] === b[head]) head++;
+  while (head + tail < limit && a[a.length - tail - 1] === b[b.length - tail - 1]) tail++;
+  return { head, tail };
+}
+
+// 行数不等时，按共同的行首、行尾为候选行打分，保持原顺序并跳过插入或删除的行。
+function alignedIndices(shorter: string[], longer: string[]): number[] {
+  const extra = longer.length - shorter.length;
+  if (!extra) return shorter.map((_, i) => i);
+
+  function similarity(a: string, b: string) {
+    const { head, tail } = commonEdges(a, b);
+    return (head + tail) / Math.max(1, a.length, b.length);
+  }
+
+  // scores[skip] 是已跳过 skip 行时，剩余各行的最佳总分。平分时优先就近配对。
+  const scores = new Float64Array(extra + 1);
+  const skipLine = shorter.map(() => new Uint8Array(extra));
+  for (let i = shorter.length - 1; i >= 0; i--) {
+    for (let skip = extra; skip >= 0; skip--) {
+      scores[skip] += similarity(shorter[i], longer[i + skip]);
+      if (skip < extra && scores[skip + 1] > scores[skip]) {
+        scores[skip] = scores[skip + 1];
+        skipLine[i][skip] = 1;
+      }
+    }
+  }
+  let skipped = 0;
+  return skipLine.map((row, i) => {
+    while (row[skipped]) skipped++;
+    return i + skipped;
+  });
+}
+
 export function compareTexts(previous: string, current: string): TextChange[] {
   if (previous === current) return [];
   const changes: TextChange[] = [];
@@ -47,23 +84,28 @@ export function compareTexts(previous: string, current: string): TextChange[] {
   }
 
   function block(before: string[], after: string[]) {
-    // 折行、合行要整体判断。逐行替换则把相邻但方向不同的更改分开标记。
+    // 纯增删、折行和合行保留整体。连续替换逐行预览，避免跨行匹配字符。
     const overall = kindOf(before, after);
-    if (before.length !== after.length || before.length < 2 || overall === 'whitespace') {
+    if (!before.length || !after.length || overall === 'whitespace' || (before.length === 1 && after.length === 1)) {
       record(before, after, overall);
       return;
     }
+    const moreNew = after.length >= before.length;
+    const longer = moreNew ? after : before;
+    const indices = alignedIndices(moreNew ? before : after, longer);
     let start = 0;
-    let kind = kindOf([before[0]], [after[0]]);
-    for (let i = 1; i < before.length; i++) {
-      const next = kindOf([before[i]], [after[i]]);
-      if (next !== kind) {
-        record(before.slice(start, i), after.slice(start, i), kind);
-        start = i;
-        kind = next;
-      }
+    function recordGap(end: number) {
+      if (start === end) return;
+      const lines = longer.slice(start, end);
+      if (moreNew) record([], lines);
+      else record(lines, []);
     }
-    record(before.slice(start), after.slice(start), kind);
+    indices.forEach((j, i) => {
+      recordGap(j);
+      record([before[moreNew ? i : j]], [after[moreNew ? j : i]]);
+      start = j + 1;
+    });
+    recordGap(longer.length);
   }
 
   // 限制最坏情况下的搜索开销。大段重写时仍保留首尾相同的行。

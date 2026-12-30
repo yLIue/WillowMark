@@ -119,6 +119,32 @@ test('快照对照、悬停预览、编辑信息、跨文档切换、回退和�
   await expectCount('804 字');
   await page.waitForSelector('#versions', { state: 'hidden' });
   assert.equal(await page.isVisible('#change-rail'), false);
+
+  await page.locator('.open-file.is-active .version-file').click();
+  await page.click('.cm-content');
+  await page.keyboard.press('Control+a');
+  await page.keyboard.insertText('## 国内外研究\n目前已有类似的平台。');
+  await capture('相邻行');
+  await page.keyboard.press('Control+a');
+  await page.keyboard.insertText('## 国内外研究现状\n目前已有一些类似的平台。');
+  await page.getByText('2 处差异', { exact: true }).waitFor();
+  const markers = page.locator('.change-marker.addition');
+  await markers.first().hover();
+  assert.deepEqual(await page.locator('#change-tooltip pre').allTextContents(), ['## 国内外研究', '## 国内外研究现状']);
+  assert.deepEqual(await page.locator('#change-tooltip mark').allTextContents(), ['现状']);
+  await markers.last().hover();
+  assert.deepEqual(await page.locator('#change-tooltip mark').allTextContents(), ['一些']);
+  assert.match(await page.textContent('#change-tooltip'), /当前 · 第 2 行/);
+  if (process.env.WILLOW_CAPTURE) await page.locator('#change-tooltip').screenshot({ path: 'tmp/line-preview.png' });
+
+  await page.keyboard.press('Control+a');
+  const expansion = '补充内容'.repeat(80);
+  await page.keyboard.insertText('目前已有' + expansion + '类似的平台。');
+  await page.hover('.change-marker.deletion');
+  assert.deepEqual(await page.locator('#change-tooltip pre').allTextContents(), ['## 国内外研究']);
+  await page.hover('.change-marker.addition');
+  assert.deepEqual(await page.locator('#change-tooltip mark').allTextContents(), [expansion]);
+  assert.match(await page.textContent('#change-tooltip'), /快照 · 第 2 行.*当前 · 第 1 行/);
 });
 
 test('Windows 客户端打开、保存、切换、取消、解决冲突、另存和关闭', { timeout: 60000 }, async t => {

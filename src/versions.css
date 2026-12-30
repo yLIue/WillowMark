@@ -137,9 +137,12 @@
   padding: 0;
   background: var(--change);
   border-inline: 3px solid var(--bg);
+  border-bottom: 1px solid var(--bg);
   min-height: 6px;
 }
 .change-marker:is(:hover,:focus-visible,.selected) { border-inline-width: 1px; z-index: 1; }
+.change-marker.before-line, .change-marker.before-line + .change-marker { width: 50%; border-inline-width: 1px; }
+.change-marker.before-line + .change-marker { right: 0; }
 #change-tooltip {
   position: fixed;
   z-index: 10;
@@ -151,7 +154,8 @@
   pointer-events: none;
   overflow: hidden;
 }
-#change-tooltip div { padding: 10px 12px; background: color-mix(in srgb, var(--change) 7%, transparent); }
+#change-tooltip div { padding: 10px 12px; }
+#change-tooltip div + div { border-top: 1px solid var(--border); }
 #change-tooltip strong { color: var(--change); font-size: 12px; }
 #change-tooltip pre {
   margin: 6px 0 0;
@@ -161,7 +165,7 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-#change-tooltip mark { color: inherit; background: color-mix(in srgb, var(--change) 22%, transparent); }
+#change-tooltip mark { color: inherit; background: color-mix(in srgb, var(--change) 25%, transparent); }
 @media (max-width: 960px) {
   #app:has(#versions:not([hidden])) #sidebar { flex-basis: 188px; width: 188px; }
   #app:has(#versions:not([hidden])).sidebar-collapsed #sidebar { flex-basis: 0; width: 0; }
