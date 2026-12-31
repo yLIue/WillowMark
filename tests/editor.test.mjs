@@ -18,6 +18,32 @@ after(async () => {
   await server?.close();
 });
 
+test('增量预览与完整重算一致，覆盖跨块选区、插入、删除、围栏和表格', async () => {
+  const { EditorState, RangeSet } = await import('@codemirror/state');
+  const { markdownLanguage } = await import('@codemirror/lang-markdown');
+  const { decorate, livePreview, livePreviewField } = await server.ssrLoadModule('/src/live-preview.ts');
+  const { gaps, paragraphGaps } = await server.ssrLoadModule('/src/paragraphs.ts');
+  const doc = '# 标题\n\n普通 **加粗** 和 [文字](url)\n\n- [ ] 清单\n- 第二条\n\n' +
+    '> 引用\n> 下行\n\n~~~js\n一段代码\n~~~\n\n|甲|乙|\n|---|---|\n|1|2|\n\n';
+  let state = EditorState.create({ doc: doc.repeat(6), extensions: [markdownLanguage, livePreview, gaps] });
+  let seed = 125;
+  const pick = n => (seed = seed * 16807 % 2147483647) % n;
+  const inserts = ['# ', '字', '', '\n', '~~~\n', '  ', '- ', '**', '> ', '![图](x)', '\n\n'];
+  for (let i = 0; i < 600; i++) {
+    const from = pick(state.doc.length + 1), to = Math.min(state.doc.length, from + pick(7));
+    const insert = inserts[pick(inserts.length)];
+    const spec = i % 3 === 0 ? { changes: { from, to, insert }, selection: { anchor: from + insert.length } }
+      : { selection: { anchor: from, head: i % 5 ? from : pick(state.doc.length + 1) } };
+    state = state.update(spec).state;
+    const actual = state.field(livePreviewField), full = RangeSet.of(decorate(state), true);
+    assert.ok(actual.size === full.size && RangeSet.eq([actual], [full]), '步骤 ' + i + ' ' + JSON.stringify(spec));
+    const all = paragraphGaps(state);
+    for (const key of ['lines', 'boundaries']) {
+      assert.ok(RangeSet.eq([state.field(gaps)[key]], [RangeSet.of(all[key])]), key + ' 步骤 ' + i);
+    }
+  }
+});
+
 test('比较任意文本，区分增删和空白，支持注入字数规则', async () => {
   const { compareTexts, compareCounts } = await server.ssrLoadModule('/src/comparison/diff.ts');
   const changes = compareTexts('甲\n乙乙\n丙 丁\n原文\n末尾', '甲甲\n乙\n丙丁\n原文');
@@ -316,6 +342,55 @@ test('切换对照文本会更新每项差值，取消后只保留当前字数',
   assert.equal(await page.locator('#statistics-list [class^="count-"]').count(), 0);
 });
 
+test('短文不启动统计线程，长文及对照切回短文后旧结果不会覆盖新统计', async t => {
+  const { page } = await blank(t);
+  const count = page.locator('#word-count');
+  await page.keyboard.insertText('柳树');
+  await count.getByText('2 字', { exact: true }).waitFor();
+  assert.equal(page.workers().length, 0);
+  await page.keyboard.insertText('甲'.repeat(3000));
+  await count.getByText('3,002 字', { exact: true }).waitFor();
+  assert.equal(page.workers().length, 1);
+  await page.evaluate(() => {
+    const { statistics, editor } = window.__willowDev;
+    const compare = text => statistics.compare({ text, label: '对照', format: 'markdown' });
+    compare('乙'.repeat(20000));
+    compare('丙');
+    editor.view.dispatch({ changes: { from: 0, to: editor.view.state.doc.length, insert: '春天' } });
+  });
+  await count.getByText('2 字+1', { exact: true }).waitFor();
+  await page.keyboard.insertText('好'.repeat(3000));
+  await count.getByText('3,002 字+3,001', { exact: true }).waitFor();
+});
+
+test('隐藏的大纲按需生成，重新打开定位到最新正文', async t => {
+  const { page, selection } = await blank(t);
+  await page.keyboard.insertText('# 春天');
+  const links = page.locator('.outline-link');
+  assert.equal(await links.count(), 0);
+  await page.click('[data-tab=outline]');
+  assert.equal(await links.textContent(), '春天');
+  await page.click('[data-tab=files]');
+  await page.locator('.cm-content').focus();
+  await page.keyboard.insertText('\n\n## 柳树');
+  await page.click('[data-tab=outline]');
+  await links.last().click();
+  assert.deepEqual(await selection(), [9, 9, '']);
+});
+
+test('从普通文本进入内嵌 HTML 后能补全结束标签并撤销', async t => {
+  const { page, type, text, key } = await blank(t);
+  await type('<div');
+  await page.waitForFunction(() => {
+    const { state } = window.__willowDev.editor.view;
+    return state.tree.resolveInner(2, 1).name === 'TagName';
+  });
+  await type('>');
+  assert.equal(await text(), '<div></div>');
+  await key(mod + '+z');
+  assert.doesNotMatch(await text(), /<\/div>/);
+});
+
 test('从标题草稿到列表，链接和行内格式只在编辑时显示标记', async t => {
   const { page, type, key, text } = await blank(t);
   await type('# Typora');
@@ -375,6 +450,18 @@ test('中文正文、任务框与有序列表可以继续输入', async t => {
   await type('1. first');
   await key('Enter');
   assert.ok((await text()).endsWith('1. first\n2. '));
+});
+
+test('修改文首后远处的任务框和表格仍操作当前文档的正确位置', async t => {
+  const { page, text } = await blank(t);
+  const doc = '正文\n\n'.repeat(20) + '- [ ] 待办\n\n| 名 | 值 |\n| --- | --- |\n| 甲 | 乙 |';
+  await selectMarkdown(page, doc, 0, 0);
+  await page.keyboard.insertText('新开头');
+  // 保持选区在文首，滚动使 CodeMirror 挂载文末控件。
+  await page.locator('#workspace').evaluate(el => { el.scrollTop = el.scrollHeight; });
+  await page.locator('.cm-taskbox').click();
+  await page.locator('tbody textarea').last().fill('丙');
+  assert.equal(await text(), '新开头' + doc.replace('[ ]', '[x]').replace('乙', '丙'));
 });
 
 test('Ctrl+/ 兼容主键盘和小键盘的斜杠键，长按只切换一次', async t => {

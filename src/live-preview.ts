@@ -1,23 +1,6 @@
-/**
- * Typora 风格的行内实时预览。
- *
- * 规则来自官方 Quick Start：
- * - 行内标记（**、*、~~、`、[](...)）只在光标进入对应文字时露出来；
- * - 块级标记（#、>、列表符号、围栏）渲染后藏起来。
- *
- * 文档模型仍然是纯 Markdown。这里只往 CodeMirror 上加装饰：
- * 藏起标记、加大标题、给引用加边、把任务列表换成复选框。
- */
-
-import { EditorState, StateField } from '@codemirror/state';
-import type { Range, SelectionRange } from '@codemirror/state';
-import {
-  Decoration,
-  EditorView,
-  keymap,
-  WidgetType,
-} from '@codemirror/view';
-import type { DecorationSet } from '@codemirror/view';
+import { previewWindow } from './preview-range';
+import { EditorState, StateField, type Range, type SelectionRange } from '@codemirror/state';
+import { Decoration, EditorView, keymap, WidgetType, type DecorationSet } from '@codemirror/view';
 import { syntaxTree } from '@codemirror/language';
 import type { SyntaxNode } from '@lezer/common';
 import { contentRange, pendingBullet } from './writing';
@@ -25,10 +8,6 @@ import { parseTable, TableWidget } from './table';
 import { closingMark, fenceKeys } from './code-fences';
 
 class BulletWidget extends WidgetType {
-  eq(other: WidgetType): boolean {
-    return other instanceof BulletWidget;
-  }
-
   toDOM(): HTMLElement {
     const el = document.createElement('span');
     el.className = 'cm-list-bullet';
@@ -39,21 +18,15 @@ class BulletWidget extends WidgetType {
 }
 
 class TaskWidget extends WidgetType {
-  constructor(
-    readonly checked: boolean,
-    readonly pos: number,
-  ) {
-    super();
-  }
+  constructor(readonly checked: boolean) { super(); }
 
   eq(other: WidgetType): boolean {
-    return other instanceof TaskWidget && other.checked === this.checked && other.pos === this.pos;
+    return other instanceof TaskWidget && other.checked === this.checked;
   }
 
   toDOM(): HTMLElement {
     const el = document.createElement('span');
     el.className = this.checked ? 'cm-taskbox is-done' : 'cm-taskbox';
-    el.dataset.pos = String(this.pos);
     el.title = this.checked ? '点一下取消' : '点一下勾上';
     return el;
   }
@@ -64,12 +37,7 @@ class TaskWidget extends WidgetType {
 }
 
 class ImageWidget extends WidgetType {
-  constructor(
-    readonly src: string,
-    readonly alt: string,
-  ) {
-    super();
-  }
+  constructor(readonly src: string, readonly alt: string) { super(); }
 
   eq(other: WidgetType): boolean {
     return other instanceof ImageWidget && other.src === this.src && other.alt === this.alt;
@@ -102,21 +70,9 @@ function touchesSelection(state: EditorState, from: number, to: number): boolean
   return false;
 }
 
-interface DraftLine {
-  from: number;
-  to: number;
-}
-
-/**
- * Typora 里「正在打的那一行」才露块级标记：
- * - 你敲字（docChanged 且光标就在改动旁边）→ 这一行变成草稿行；
- * - 回车之后光标去了下一行，旧行不再是草稿行，块级标记收回去；
- * - 之后只是点击旧行（selection 变、没改字）不会让它重新露出来。
- */
-const draftLineField = StateField.define<DraftLine | null>({
-  create() {
-    return null;
-  },
+// 只有紧邻输入处的当前行露出块级标记。离开后再点回该行仍用预览排版。
+const draftLineField = StateField.define<{ from: number; to: number } | null>({
+  create: () => null,
   update(draft, tr) {
     if (tr.docChanged) {
       if (tr.isUserEvent('undo') || tr.isUserEvent('redo') || tr.isUserEvent('input.paste')) return null;
@@ -148,97 +104,76 @@ const draftLineField = StateField.define<DraftLine | null>({
 
 function isDraftLine(state: EditorState, pos: number): boolean {
   const draft = state.field(draftLineField, false);
-  if (!draft) return false;
-  return state.doc.lineAt(pos).from === draft.from;
+  return !!draft && pos >= draft.from && pos <= draft.to;
 }
 
-/** Hide a mark; optionally eat the one space after/before it. */
-function hideMark(
-  state: EditorState,
-  ranges: Range<Decoration>[],
-  from: number,
-  to: number,
-  absorb: { before?: boolean; after?: boolean } = {},
-): void {
-  let start = from;
-  let end = to;
-  if (absorb.before && start > 0) {
-    const before = state.doc.sliceString(start - 1, start);
-    if (before === ' ' || before === '\t') start -= 1;
+// 同一类标记共用不可变装饰，每次重算只分配带位置的范围。
+const bullet = Decoration.replace({ widget: new BulletWidget() });
+const styles = new Map<string, Decoration>();
+function decoration(cls: string, line = false) {
+  let style = styles.get(cls);
+  if (!style) {
+    style = line ? Decoration.line({ class: cls }) : Decoration.mark({ class: cls });
+    styles.set(cls, style);
   }
-  if (absorb.after) {
-    const after = state.doc.sliceString(end, end + 1);
-    if (after === ' ' || after === '\t') end += 1;
-  }
-  if (end > start) ranges.push(hidden.range(start, end));
+  return style;
 }
 
-function addLine(ranges: Range<Decoration>[], lineFrom: number, className: string): void {
-  ranges.push(Decoration.line({ class: className }).range(lineFrom));
-}
+const inline = new Map([
+  ['StrongEmphasis', 'cm-strong'], ['Emphasis', 'cm-em'], ['Strikethrough', 'cm-strike'],
+  ['InlineCode', 'cm-inline-code'], ['Autolink', 'cm-link'],
+]);
 
-function lineNumbers(state: EditorState, from: number, to: number): [number, number] {
-  const doc = state.doc;
-  return [doc.lineAt(from).number, doc.lineAt(Math.max(from, to - 1)).number];
-}
-
-function addBullet(ranges: Range<Decoration>[], lineStart: number, from: number, to: number) {
-  addLine(ranges, lineStart, 'cm-bullet-line');
-  ranges.push(Decoration.replace({ widget: new BulletWidget() }).range(from, to));
-}
-
-function inlineMark(state: EditorState, ranges: Range<Decoration>[], node: SyntaxNode) {
-  const parent = node.parent;
-  if (!parent) return;
-  if (touchesSelection(state, parent.from, parent.to)) {
-    const cls = node.name === 'URL' ? 'cm-link-url' : 'cm-inline-mark';
-    ranges.push(Decoration.mark({ class: cls }).range(node.from, node.to));
-  } else {
-    hideMark(state, ranges, node.from, node.to, { before: node.name === 'LinkTitle' });
-  }
-}
-
-function addImage(
-  state: EditorState,
-  ranges: Range<Decoration>[],
-  from: number,
-  to: number,
-): boolean {
-  const raw = state.doc.sliceString(from, to);
-  const m = raw.match(/^!\[([^\]]*)\]\(([^)\n]+)\)$/);
-  if (!m) return false;
-  const src = m[2].trim();
-  ranges.push(Decoration.replace({ widget: new ImageWidget(src, m[1]) }).range(from, to));
-  return true;
-}
-
-export function buildLiveDecorations(state: EditorState): DecorationSet {
+export function decorate(state: EditorState, from = 0, to = state.doc.length) {
   const ranges: Range<Decoration>[] = [];
-  const doc = state.doc;
+  const { doc } = state;
+  const lineStyle = (pos: number, cls: string) => ranges.push(decoration(cls, true).range(pos));
+  const mark = (from: number, to: number, cls: string) => ranges.push(decoration(cls).range(from, to));
+  const spaceAt = (pos: number) => pos >= 0 && /[ \t]/.test(doc.sliceString(pos, pos + 1));
+
+  function addBullet(from: number, to: number) {
+    lineStyle(doc.lineAt(from).from, 'cm-bullet-line');
+    ranges.push(bullet.range(from, to));
+  }
+
+  function inlineMark({ parent, name, from, to }: SyntaxNode) {
+    if (!parent) return;
+    if (touchesSelection(state, parent.from, parent.to)) {
+      mark(from, to, name === 'URL' ? 'cm-link-url' : 'cm-inline-mark');
+    } else {
+      if (name === 'LinkTitle' && spaceAt(from - 1)) from--;
+      ranges.push(hidden.range(from, to));
+    }
+  }
+
   const head = state.selection.main.head;
   const pending = pendingBullet(state, head);
-  if (pending !== null) addBullet(ranges, doc.lineAt(head).from, pending, head);
+  if (pending !== null && head >= from && head <= to) addBullet(pending, head);
 
   syntaxTree(state).iterate({
-    enter(nodeRef): boolean | void {
-      const node = nodeRef.node;
-      const name = node.name;
-      const from = node.from;
-      const to = node.to;
-
-      // ---------- block styling ----------
+    from, to,
+    enter(ref) {
+      const { name, from, to } = ref;
+      const style = inline.get(name);
+      if (style) {
+        mark(from, to, style);
+        return;
+      }
 
       const heading = name.match(/^ATXHeading([1-6])$/);
       if (heading) {
         const line = doc.lineAt(from);
         if (/^#{1,6}$/.test(doc.sliceString(from, to))) return false;
-        addLine(ranges, line.from, isDraftLine(state, from) ? 'cm-heading-draft' : 'cm-h' + heading[1]);
+        lineStyle(line.from, isDraftLine(state, from) ? 'cm-heading-draft' : 'cm-h' + heading[1]);
         return;
       }
 
-      if (name === 'Blockquote') {
-        const [first, last] = lineNumbers(state, from, to);
-        for (let n = first; n <= last; n++) addLine(ranges, doc.line(n).from, 'cm-quote');
+      if (name === 'Blockquote' || name === 'CodeBlock') {
+        const first = doc.lineAt(from).number, last = doc.lineAt(Math.max(from, to - 1)).number;
+        for (let n = first; n <= last; n++) {
+          const cls = 'cm-codeblock' + (n === first ? ' cm-code-first' : '') + (n === last ? ' cm-code-last' : '');
+          lineStyle(doc.line(n).from, name === 'Blockquote' ? 'cm-quote' : cls);
+        }
         return;
       }
 
@@ -246,26 +181,15 @@ export function buildLiveDecorations(state: EditorState): DecorationSet {
         const first = doc.lineAt(from).number;
         const last = doc.lineAt(to).number;
         if (first === last || isDraftLine(state, from)) {
-          ranges.push(Decoration.mark({ class: 'cm-block-mark cm-fence-mark' }).range(from, doc.line(first).to));
+          mark(from, doc.line(first).to, 'cm-block-mark cm-fence-mark');
           return false;
         }
         ranges.push(openingFence.range(doc.line(first).from));
-        const closed = !!closingMark(node);
+        const closed = !!closingMark(ref.node);
         for (let n = first + 1; n <= last; n++) {
           const start = doc.line(n).from;
           if (closed && n === last) ranges.push(endingFence.range(start));
-          else addLine(ranges, start, n === last ? 'cm-codeblock cm-code-last' : 'cm-codeblock');
-        }
-        return;
-      }
-
-      if (name === 'CodeBlock') {
-        const [first, last] = lineNumbers(state, from, to);
-        for (let n = first; n <= last; n++) {
-          let className = 'cm-codeblock';
-          if (n === first) className += ' cm-code-first';
-          if (n === last) className += ' cm-code-last';
-          addLine(ranges, doc.line(n).from, className);
+          else lineStyle(start, n === last ? 'cm-codeblock cm-code-last' : 'cm-codeblock');
         }
         return;
       }
@@ -273,14 +197,14 @@ export function buildLiveDecorations(state: EditorState): DecorationSet {
       if (name === 'HorizontalRule') {
         // 光标在这一行时先露出 `---`；移开再变成分隔线。
         if (isDraftLine(state, from)) return;
-        addLine(ranges, doc.lineAt(from).from, 'cm-hrline');
+        lineStyle(doc.lineAt(from).from, 'cm-hrline');
         ranges.push(hidden.range(from, to));
         return;
       }
 
       if (name === 'Table') {
         // 表格一直是可编辑的 widget，点了只进格子，不回到源码。
-        const table = parseTable(doc.sliceString(from, to), from);
+        const table = parseTable(doc.sliceString(from, to));
         if (table) {
           ranges.push(Decoration.replace({ widget: new TableWidget(table) }).range(from, to));
           return false;
@@ -288,91 +212,45 @@ export function buildLiveDecorations(state: EditorState): DecorationSet {
         return;
       }
 
-      // ---------- block marks ----------
-
-      if (name === 'HeaderMark') {
-        if (node.parent?.name.startsWith('SetextHeading')) return;
-        if (isDraftLine(state, from)) {
-          ranges.push(Decoration.mark({ class: 'cm-block-mark cm-heading-mark' }).range(from, to));
-        } else {
-          hideMark(state, ranges, from, to, { before: true, after: true });
-        }
-        return;
-      }
-
-      if (name === 'QuoteMark') {
-        if (isDraftLine(state, from)) {
-          ranges.push(Decoration.mark({ class: 'cm-block-mark' }).range(from, to));
-        } else {
-          hideMark(state, ranges, from, to, { after: true });
-        }
+      if (name === 'HeaderMark' || name === 'QuoteMark') {
+        const header = name === 'HeaderMark';
+        if (header && ref.node.parent?.name.startsWith('SetextHeading')) return;
+        if (isDraftLine(state, from)) mark(from, to, header ? 'cm-block-mark cm-heading-mark' : 'cm-block-mark');
+        else ranges.push(hidden.range(header && spaceAt(from - 1) ? from - 1 : from, spaceAt(to) ? to + 1 : to));
         return;
       }
 
       if (name === 'ListMark') {
-        const item = node.parent;
-        if (item?.parent?.name !== 'BulletList') return;
-        if (!/[ \t]/.test(doc.sliceString(to, to + 1))) return;
-        if (item.getChild('Task')) {
-          ranges.push(hidden.range(from, to + 1));
-        } else {
-          addBullet(ranges, doc.lineAt(from).from, from, to + 1);
-        }
+        const item = ref.node.parent;
+        if (item?.parent?.name !== 'BulletList' || !spaceAt(to)) return;
+        if (item.getChild('Task')) ranges.push(hidden.range(from, to + 1));
+        else addBullet(from, to + 1);
         return;
       }
 
       if (name === 'TaskMarker') {
-        const marker = doc.sliceString(from, to);
-        ranges.push(
-          Decoration.replace({
-            widget: new TaskWidget(/x/i.test(marker), from),
-          }).range(from, to),
-        );
+        const widget = new TaskWidget(/x/i.test(doc.sliceString(from, to)));
+        ranges.push(Decoration.replace({ widget }).range(from, to));
         return;
       }
 
-      // ---------- inline styling ----------
-
-      if (name === 'StrongEmphasis') {
-        ranges.push(Decoration.mark({ class: 'cm-strong' }).range(from, to));
-        return;
-      }
-      if (name === 'Emphasis') {
-        ranges.push(Decoration.mark({ class: 'cm-em' }).range(from, to));
-        return;
-      }
-      if (name === 'Strikethrough') {
-        ranges.push(Decoration.mark({ class: 'cm-strike' }).range(from, to));
-        return;
-      }
-      if (name === 'InlineCode') {
-        ranges.push(Decoration.mark({ class: 'cm-inline-code' }).range(from, to));
-        return;
-      }
       if (name === 'Link') {
         // Lezer also calls a standalone [word] a Link. Keep such text literal.
-        const marks = node.getChildren('LinkMark');
+        const marks = ref.node.getChildren('LinkMark');
         if (marks.length < 4) return;
         const start = marks[0].to, end = marks[1].from;
-        if (start < end) ranges.push(Decoration.mark({ class: 'cm-link' }).range(start, end));
+        if (start < end) mark(start, end, 'cm-link');
         return;
       }
-      if (name === 'Autolink') {
-        ranges.push(Decoration.mark({ class: 'cm-link' }).range(from, to));
-        return;
-      }
-
-      // ---------- inline marks: hide unless the cursor is inside the parent ----------
-
       if (name === 'EmphasisMark' || name === 'StrikethroughMark') {
-        inlineMark(state, ranges, node);
+        inlineMark(ref.node);
         return;
       }
 
       if (name === 'CodeMark') {
-        const parent = node.parent;
+        const parent = ref.node.parent;
         if (parent?.name === 'FencedCode') ranges.push(hidden.range(from, to));
-        else if (parent?.name === 'InlineCode') inlineMark(state, ranges, node);
+        else if (parent?.name === 'InlineCode') inlineMark(ref.node);
         return;
       }
 
@@ -382,40 +260,41 @@ export function buildLiveDecorations(state: EditorState): DecorationSet {
       }
 
       if (name === 'LinkMark' || name === 'URL' || name === 'LinkTitle') {
-        const parent = node.parent;
+        const parent = ref.node.parent;
         if (!parent) return;
         if (parent.name === 'Autolink' && name === 'LinkMark' ||
             parent.name === 'Link' && parent.getChildren('LinkMark').length >= 4 ||
             parent.name === 'Image') {
-          inlineMark(state, ranges, node);
+          inlineMark(ref.node);
         }
         return;
       }
 
-      if (name === 'Image') {
-        if (!touchesSelection(state, from, to) && addImage(state, ranges, from, to)) {
-          return false; // skip the image's syntax children; the widget replaces them
-        }
+      if (name === 'Image' && !touchesSelection(state, from, to)) {
+        const image = doc.sliceString(from, to).match(/^!\[([^\]]*)\]\(([^)\n]+)\)$/);
+        if (!image) return;
+        const widget = new ImageWidget(image[2].trim(), image[1]);
+        ranges.push(Decoration.replace({ widget }).range(from, to));
+        return false;
       }
     },
   });
 
-  return Decoration.set(ranges, true);
+  return ranges;
 }
 
 // 用 StateField 提供装饰：跨行替换（表格 widget）只允许从 state field 来。
-const livePreviewField = StateField.define<DecorationSet>({
-  create(state) {
-    return buildLiveDecorations(state);
-  },
+export const livePreviewField = StateField.define<DecorationSet>({
+  create: state => Decoration.set(decorate(state), true),
   update(decorations, tr) {
-    if (tr.docChanged || tr.selection || tr.effects.length) {
-      return buildLiveDecorations(tr.state);
-    }
-    if (syntaxTree(tr.state) !== syntaxTree(tr.startState)) {
-      return buildLiveDecorations(tr.state);
-    }
-    return decorations;
+    const range = tr.state.field(previewWindow);
+    if (!range) return decorations;
+    const { from, to } = range;
+    return decorations.map(tr.changes).update({
+      filterFrom: from, filterTo: to,
+      filter: start => start < from || start > to,
+      add: decorate(tr.state, from, to), sort: true,
+    });
   },
   provide: (field) => EditorView.decorations.from(field),
 });
@@ -461,8 +340,7 @@ const taskClickHandler = EditorView.domEventHandlers({
 
     const box = target?.closest?.('.cm-taskbox') as HTMLElement | null;
     if (box) {
-      const pos = Number(box.dataset.pos);
-      if (!Number.isFinite(pos)) return false;
+      const pos = view.posAtDOM(box);
       const current = view.state.doc.sliceString(pos + 1, pos + 2);
       view.dispatch({
         changes: { from: pos + 1, to: pos + 2, insert: current.toLowerCase() === 'x' ? ' ' : 'x' },
@@ -504,4 +382,4 @@ const prefixKeys = keymap.of([
   },
 ]);
 
-export const livePreview = [draftLineField, livePreviewField, skipFenceLines, taskClickHandler, prefixKeys, fenceKeys];
+export const livePreview = [previewWindow, draftLineField, livePreviewField, skipFenceLines, taskClickHandler, prefixKeys, fenceKeys];

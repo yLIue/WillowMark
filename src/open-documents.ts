@@ -1,146 +1,171 @@
-import type { EditorState } from '@codemirror/state';
+import { Text, type EditorState } from '@codemirror/state';
 import type { EditorHandle } from './editor';
-import { fileName, fileRow, type OpenedFile } from './desktop';
+import { desktop, fileName, fileRow, type OpenedFile } from './desktop';
 
-export interface OpenDocument {
-  id: string;
-  name: string;
-  file: string;
-  saved: string;
-  dirty: boolean;
-  source: boolean;
-  scrollTop: number;
-  state?: EditorState;
-}
+const template = document.querySelector<HTMLTemplateElement>('#open-file')!.content.firstElementChild!;
 
-export function documentFormat(doc: OpenDocument) {
+export function documentFormat(doc: { file: string }) {
   return /\.txt$/i.test(doc.file) ? 'text' : 'markdown';
 }
 
-function createDocument(id: string, file: string, name: string, saved: string): OpenDocument {
-  return { id, name, file, saved, dirty: false, source: false, scrollTop: 0 };
+// 只为访问过的文档创建编辑器状态。磁盘基准和撤销历史共用 CodeMirror 的不可变文本。
+export class OpenDocument {
+  state?: EditorState;
+  scrollTop = 0;
+  source = false;
+  dirty = false;
+  readonly row = template.cloneNode(true) as HTMLElement;
+  private button = this.row.querySelector<HTMLButtonElement>('.file-row')!;
+
+  constructor(readonly id: string, public file: string, public saved: string | Text, public name = fileName(file)) {
+    this.row.dataset.id = id;
+    this.rename(file);
+  }
+
+  rename(file: string) {
+    this.file = file;
+    if (file) this.name = fileName(file);
+    this.button.dataset.file = file;
+    this.button.title = file || this.name;
+    this.button.firstElementChild!.textContent = this.name;
+    const close = this.row.querySelector<HTMLButtonElement>('.close-file')!;
+    const versions = this.row.querySelector<HTMLButtonElement>('.version-file')!;
+    close.ariaLabel = close.title = '关闭 ' + this.name;
+    versions.ariaLabel = '版本管理 · ' + this.name;
+    versions.title = versions.ariaLabel + '（拖到其他文档以对比）';
+    this.markDirty(false);
+  }
+
+  markDirty(dirty: boolean) {
+    this.dirty = dirty;
+    this.button.classList.toggle('dirty', dirty);
+    this.button.ariaLabel = this.name + (dirty ? '，未保存' : '');
+  }
+
+  select(active: boolean) {
+    this.row.classList.toggle('is-active', active);
+    this.button.ariaCurrent = String(active);
+  }
 }
 
 export class OpenDocuments {
-  readonly items: OpenDocument[] = [];
+  readonly items = new Map<string, OpenDocument>();
   active: OpenDocument;
-  private placeholder?: OpenDocument;
+  private placeholder = true;
 
-  constructor(private editor: EditorHandle, private workspace: HTMLElement) {
-    this.active = this.addDraft();
-    this.placeholder = this.active;
+  constructor(private editor: EditorHandle, private workspace: HTMLElement,
+    private list: HTMLElement, enqueue: (action: string, id?: string) => void) {
+    this.active = this.draft();
+    this.active.select(true);
+    if (!desktop) {
+      const row = fileRow('未命名', '');
+      row.classList.add('is-active');
+      row.onclick = () => editor.focus();
+      list.replaceChildren(row);
+      return;
+    }
+    list.onclick = event => {
+      const button = (event.target as Element).closest('button');
+      if (button?.dataset.action) enqueue(button.dataset.action, button.parentElement!.dataset.id);
+    };
   }
 
-  private addDraft() {
+  find(id?: string) {
+    return id ? this.items.get(id) : this.active;
+  }
+
+  private draft() {
+    const names = new Set(Array.from(this.items.values(), doc => doc.name));
     let name = '未命名';
-    let index = 1;
-    while (this.items.some(doc => doc.name === name)) name = '未命名 ' + ++index;
-    const doc = createDocument('draft-' + crypto.randomUUID(), '', name, '');
-    this.items.push(doc);
+    for (let n = 2; names.has(name); n++) name = '未命名 ' + n;
+    const doc = new OpenDocument('draft-' + crypto.randomUUID(), '', Text.empty, name);
+    this.items.set(doc.id, doc);
+    this.list.append(doc.row);
     return doc;
   }
 
   newDraft() {
-    this.placeholder = undefined;
-    this.activate(this.addDraft());
+    this.placeholder = false;
+    this.activate(this.draft());
   }
 
   open(files: OpenedFile[]) {
-    if (!files.length) return;
-    // 只替换启动时从未编辑过的空白页，手动新建的草稿始终保留。
-    if (this.placeholder) {
-      this.items.splice(this.items.indexOf(this.placeholder), 1);
-      this.placeholder = undefined;
-    }
-    let target = this.active;
+    const rows = document.createDocumentFragment();
+    let target: OpenDocument | undefined;
     for (const { id, file, text } of files) {
-      const existing = this.items.find(doc => doc.id === id);
-      if (existing) target = existing;
-      else if (text !== undefined) {
-        target = createDocument(id, file, fileName(file), text);
-        this.items.push(target);
+      if (!this.items.has(id) && text !== undefined) {
+        const doc = new OpenDocument(id, file, text);
+        this.items.set(id, doc);
+        rows.append(doc.row);
       }
+      target = this.items.get(id) ?? target;
     }
+    if (!target) return;
+    if (this.placeholder) {
+      this.active.row.remove();
+      this.items.delete(this.active.id);
+      this.placeholder = false;
+    }
+    this.list.append(rows);
     this.activate(target);
   }
 
   activate(doc: OpenDocument) {
-    if (doc === this.active) return;
-    // CodeMirror 的不可变状态同时保存选区、编辑模式和独立的撤销栈。
-    this.active.state = this.editor.view.state;
-    this.active.scrollTop = this.workspace.scrollTop;
+    const previous = this.active;
+    if (previous === doc) return;
+    const { view } = this.editor;
+    previous.select(false);
+    if (this.items.has(previous.id)) {
+      previous.state = view.state;
+      previous.scrollTop = this.workspace.scrollTop;
+    }
     this.active = doc;
-    if (doc.state) this.editor.view.setState(doc.state);
-    else this.editor.setDoc(doc.saved);
+    doc.select(true);
+    if (doc.state) {
+      view.setState(doc.state);
+      doc.state = undefined;
+    } else {
+      this.editor.setDoc(doc.saved.toString(), documentFormat(doc));
+      doc.saved = view.state.doc;
+    }
     this.workspace.scrollTop = doc.scrollTop;
-    // 首次渲染时长文的高度是估算值，浏览器可能将靠近文末的滚动位置截短。
-    if (doc.scrollTop) this.editor.view.requestMeasure({
+    if (doc.scrollTop) view.requestMeasure({
       read: () => doc.scrollTop,
-      write: top => { this.workspace.scrollTop = top; },
+      write: top => { if (doc === this.active) this.workspace.scrollTop = top; },
     });
   }
 
   getText(doc: OpenDocument) {
-    return doc === this.active ? this.editor.getText() : doc.state?.doc.toString() ?? doc.saved;
+    return doc === this.active ? this.editor.getText() : (doc.state?.doc ?? doc.saved).toString();
   }
 
-  changed(text: string) {
-    this.placeholder = undefined;
-    this.active.dirty = text !== this.active.saved;
+  changed(text: Text) {
+    this.placeholder = false;
+    const doc = this.active;
+    const dirty = typeof doc.saved === 'string' || !text.eq(doc.saved);
+    if (dirty === doc.dirty) return false;
+    doc.markDirty(dirty);
+    return true;
   }
 
-  saved(doc: OpenDocument, file: string, text: string) {
-    this.placeholder = undefined;
-    Object.assign(doc, { file, name: fileName(file), saved: text, dirty: false });
+  async save(doc: OpenDocument, as = false) {
+    const content = doc === this.active ? this.editor.view.state.doc : doc.state!.doc;
+    const result = await desktop!.run(as ? 'saveAs' : 'save', content.toString(), doc.id);
+    if (result.error) throw new Error(result.error);
+    if (!result.saved) return false;
+    this.placeholder = false;
+    doc.saved = content;
+    doc.rename(result.saved);
+    return true;
   }
 
-  remove(doc: OpenDocument) {
-    const index = this.items.indexOf(doc);
-    this.items.splice(index, 1);
-    if (!this.items.length) this.placeholder = this.addDraft();
-    if (doc === this.active) this.activate(this.items[index] ?? this.items[index - 1]);
+  async close(doc: OpenDocument) {
+    const result = await desktop!.run('release', '', doc.id);
+    if (result.error) throw new Error(result.error);
+    const neighbor = (doc.row.nextElementSibling ?? doc.row.previousElementSibling) as HTMLElement | null;
+    doc.row.remove();
+    this.items.delete(doc.id);
+    this.placeholder = !this.items.size;
+    if (doc === this.active) this.activate(neighbor ? this.items.get(neighbor.dataset.id!)! : this.draft());
   }
-}
-
-function fileActionButton(className: string, title: string, icon: string, onClick: () => void) {
-  const button = document.createElement('button');
-  button.className = 'icon-button ' + className;
-  button.title = title;
-  button.setAttribute('aria-label', title);
-  button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg>`;
-  button.onclick = onClick;
-  return button;
-}
-
-export function renderOpenFiles(list: HTMLElement, documents: OpenDocuments,
-  enqueue: (action: string, id: string) => void) {
-  const rows = documents.items.map(doc => {
-    const row = document.createElement('div');
-    row.className = 'open-file';
-    row.dataset.id = doc.id;
-    row.classList.toggle('is-active', doc === documents.active);
-    const button = fileRow(doc.name, doc.file);
-    const label = document.createElement('span');
-    label.textContent = doc.name;
-    button.replaceChildren(label);
-    button.setAttribute('aria-current', String(doc === documents.active));
-    button.onclick = () => enqueue('activate', doc.id);
-    markDirty(button, doc);
-    const close = fileActionButton('close-file', '关闭 ' + doc.name,
-      '<path d="M6 6l12 12M18 6 6 18"/>', () => enqueue('closeDoc', doc.id));
-    const versions = fileActionButton('version-file', '版本管理 · ' + doc.name,
-      '<path d="M7 7v10c0-5 10-1 10-7"/><circle cx="7" cy="4.5" r="2.5"/>' +
-      '<circle class="branch-tip" cx="7" cy="19.5" r="2.5"/><circle cx="17" cy="7.5" r="2.5"/>',
-      () => enqueue('versions', doc.id));
-    versions.setAttribute('aria-controls', 'versions');
-    versions.title += '（拖到其他文档以对比）';
-    row.append(button, close, versions);
-    return row;
-  });
-  list.replaceChildren(...rows);
-}
-
-export function markDirty(button: HTMLElement, doc: OpenDocument) {
-  button.classList.toggle('dirty', doc.dirty);
-  button.setAttribute('aria-label', doc.name + (doc.dirty ? '，未保存' : ''));
 }

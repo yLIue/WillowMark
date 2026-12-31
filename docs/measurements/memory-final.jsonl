@@ -1,0 +1,12 @@
+{"build":"baseline","round":0,"readyMs":554.5,"privateMiB":428.46,"workingMiB":493.73}
+{"build":"stable","round":0,"readyMs":451.95,"privateMiB":315.8,"workingMiB":431.43}
+{"build":"perf_startup","round":0,"readyMs":444.77,"privateMiB":284.05,"workingMiB":397.57}
+{"build":"stable","round":1,"readyMs":539.5,"privateMiB":310.9,"workingMiB":428.27}
+{"build":"perf_startup","round":1,"readyMs":469.32,"privateMiB":284.36,"workingMiB":397.85}
+{"build":"baseline","round":1,"readyMs":543.4,"privateMiB":427.74,"workingMiB":493.86}
+{"build":"perf_startup","round":2,"readyMs":391.04,"privateMiB":278.38,"workingMiB":395.04}
+{"build":"baseline","round":2,"readyMs":491.78,"privateMiB":424.18,"workingMiB":490.66}
+{"build":"stable","round":2,"readyMs":416.92,"privateMiB":310.41,"workingMiB":428.38}
+{"build":"baseline","round":3,"readyMs":598.23,"privateMiB":428.59,"workingMiB":493.89}
+{"build":"stable","round":3,"readyMs":406.04,"privateMiB":305.08,"workingMiB":425.93}
+{"build":"perf_startup","round":3,"readyMs":403.33,"privateMiB":282.25,"workingMiB":397.8}

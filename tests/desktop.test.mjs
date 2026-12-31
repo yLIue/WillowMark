@@ -483,7 +483,9 @@ test('多选打开、恢复长文末尾的滚动位置，退出时保存后台�
   await page.click('#open');
   await page.waitForSelector('#doc-title:text("短文.md")');
   assert.deepEqual(await rows.allTextContents(), ['长文.md', '短文.md']);
+  const firstRow = await rows.first().elementHandle();
   await rows.first().click();
+  assert.ok(await firstRow.evaluate(row => row.isConnected && row.ariaCurrent === 'true'));
   await page.keyboard.press('Control+/');
   await page.waitForSelector('.is-source');
   await page.keyboard.press('Control+End');

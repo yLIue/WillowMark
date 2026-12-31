@@ -88,15 +88,15 @@ body {
 #titlebar {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 4px;
   min-width: 0;
-  padding: 0 14px;
-  background: var(--sidebar-bg);
+  padding: 0 14px 0 16px;
+  background: var(--bg);
   border-bottom: 1px solid var(--border);
   user-select: none;
 }
 
-.titlebar-spacer { flex: 1 1 auto; }
+.titlebar-spacer, .status-spacer { flex: 1 1 auto; }
 
 .icon-button {
   display: grid;
@@ -115,20 +115,12 @@ body {
 .icon-button:hover { background: var(--hover-bg); color: var(--text); }
 
 .doc-name {
-  max-width: 40vw;
+  max-width: 30vw;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 13px;
-  font-weight: 600;
-}
-
-.doc-path {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--faint);
-  font-size: 11px;
+  font-weight: 500;
 }
 
 .theme-picker {
@@ -154,9 +146,7 @@ body {
 
 /* ---------- editor fonts ---------- */
 
-#font-dialog {
-  width: min(390px, 94vw);
-  padding: 22px 24px 18px;
+dialog {
   color: var(--text);
   background: var(--bg);
   border: 1px solid var(--border);
@@ -164,7 +154,11 @@ body {
   box-shadow: 0 12px 48px #0002;
   font-size: 13px;
 }
-#font-dialog::backdrop { background: #111a1840; }
+dialog::backdrop { background: #111a1840; }
+#font-dialog {
+  width: min(390px, 94vw);
+  padding: 22px 24px 18px;
+}
 #font-title { margin: 0 0 20px; font-size: 17px; }
 #font-local { position: absolute; top: 20px; right: 16px; color: var(--accent); }
 #font-dialog label {
@@ -238,14 +232,12 @@ body {
 
 .tab-button {
   flex: 1;
-  padding: 7px 0 8px;
+  padding: 7px 0 10px;
   border: 0;
   border-bottom: 2px solid transparent;
   background: transparent;
   color: var(--muted);
-  font-family: inherit;
-  font-size: 12px;
-  cursor: pointer;
+  font-size: 13px;
 }
 
 .tab-button:hover { color: var(--text); }
@@ -260,20 +252,16 @@ body {
 
 .is-hidden { display: none !important; }
 
-.file-row {
+.file-row, .outline-link {
   display: block;
   width: 100%;
-  padding: 8px 10px;
   border: 0;
-  border-radius: 6px;
   background: transparent;
   color: var(--text);
-  font-family: inherit;
   text-align: left;
-  cursor: pointer;
 }
 
-.file-row:hover { background: var(--hover-bg); }
+.file-row:hover, .outline-link:hover { background: var(--hover-bg); }
 .file-row.is-active { background: var(--hover-bg); color: var(--accent); font-weight: 600; }
 
 .sidebar-foot {
@@ -293,33 +281,18 @@ body {
   border: 0;
   background: none;
   color: var(--muted);
-  font-family: inherit;
-  font-size: 11px;
-  text-decoration: underline dotted;
-  cursor: pointer;
+  font-size: 12px;
 }
 
 .link-button:hover { color: var(--accent); }
 
 .outline-link {
-  display: block;
-  width: 100%;
   padding: 6px 10px;
-  overflow: hidden;
-  border: 0;
   border-left: 2px solid transparent;
   border-radius: 0 4px 4px 0;
-  background: transparent;
-  color: var(--text);
-  font-family: inherit;
   font-size: 12.5px;
-  text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  cursor: pointer;
 }
-
-.outline-link:hover { background: var(--hover-bg); border-left-color: var(--accent); }
+.outline-link:hover { border-left-color: var(--accent); }
 .outline-level-2 { padding-left: 22px; }
 .outline-level-3 { padding-left: 34px; }
 .outline-level-4, .outline-level-5, .outline-level-6 { padding-left: 46px; }
@@ -354,7 +327,7 @@ body {
   gap: 16px;
   padding: 0 14px;
   overflow: hidden;
-  background: var(--sidebar-bg);
+  background: var(--bg);
   border-top: 1px solid var(--border);
   color: var(--muted);
   font-size: 11.5px;
@@ -362,13 +335,8 @@ body {
   user-select: none;
 }
 
-.status-spacer { flex: 1 1 auto; }
-#status-mode { overflow: hidden; text-overflow: ellipsis; }
-
 @media (max-width: 760px) {
   #editor-wrap { padding: 24px 22px 100px; }
-  .doc-path { display: none; }
-  #status-mode { display: none; }
 }
 
 /* ---------- CodeMirror 6 · 行内实时预览 ---------- */
@@ -418,12 +386,7 @@ body {
 #editor-host .cm-h5 { font-size: 1em; line-height: 1.6; }
 #editor-host .cm-h6 { font-size: .92em; line-height: 1.6; }
 
-#editor-host .cm-line.cm-h1,
-#editor-host .cm-line.cm-h2,
-#editor-host .cm-line.cm-h3,
-#editor-host .cm-line.cm-h4,
-#editor-host .cm-line.cm-h5,
-#editor-host .cm-line.cm-h6 {
+#editor-host .cm-line:is(.cm-h1,.cm-h2,.cm-h3,.cm-h4,.cm-h5,.cm-h6) {
   font-weight: 650;
   letter-spacing: -.01em;
 }
@@ -566,8 +529,6 @@ body {
   background: transparent;
   color: inherit;
   font: inherit;
-  font-weight: inherit;
-  line-height: inherit;
   text-align: inherit;
 }
 
@@ -617,7 +578,6 @@ body {
 button { font: inherit; color: inherit; cursor: pointer; }
 button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); }
 button svg { width: 17px; height: 17px; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; fill: none; }
-#titlebar { background: var(--bg); padding-left: 16px; gap: 4px; }
 .desktop #titlebar { -webkit-app-region: drag; padding-right: calc(100vw - env(titlebar-area-width, calc(100vw - 144px)) + 12px); }
 .desktop #titlebar :is(button,select,label) { -webkit-app-region: no-drag; }
 .brand, .tool, .actions button {
@@ -637,7 +597,6 @@ button svg { width: 17px; height: 17px; stroke: currentColor; stroke-width: 1.65
 .brand img { width: 25px; height: 25px; }
 .tool { color: var(--text); }
 .tool:hover,.brand:hover,.actions button:hover,summary:hover { background: var(--hover-bg); }
-.doc-name { max-width: 30vw; font-weight: 500; }
 @media (min-width: 1010px) {
   .desktop .doc-name { position: absolute; left: 50%; transform: translateX(-50%); max-width: calc(100vw - 850px); }
 }
@@ -647,9 +606,8 @@ button svg { width: 17px; height: 17px; stroke: currentColor; stroke-width: 1.65
 .actions button { flex: 1; border: 1px solid var(--border); background: var(--bg); height: 33px; }
 .actions #new-doc { color: white; background: #286950; border-color: transparent; }
 .actions #new-doc:hover { background: #1d513e; }
-.tab-button { font-size: 13px; padding-bottom: 10px; }
 .root { padding: 8px 9px; display: flex; align-items: center; justify-content: space-between; color: var(--muted); font-size: 12px; }
-#folder-name, .file-row, summary, #doc-path { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#folder-name, .file-row, .outline-link, summary, #doc-path { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 summary, .file-row { font-size: 13px; cursor: pointer; padding: 8px 10px; border-radius: 5px; }
 #folder-tree .file-row::before { content: ""; display: inline-block; width: 9px; height: 12px; border: 1px solid currentColor; border-radius: 2px; margin-right: 10px; opacity: .65; vertical-align: -2px; }
 #folder-panel { margin-top: 12px; border-top: 1px solid var(--border); }
@@ -681,8 +639,6 @@ summary, .file-row { font-size: 13px; cursor: pointer; padding: 8px 10px; border
 details > div { padding-left: 8px; border-left: 1px solid var(--border); margin-left: 12px; }
 #editor-wrap { position: relative; }
 #blank-hint { pointer-events: none; position: absolute; top: 44px; left: 50px; color: var(--faint); font: 16px var(--prose-font); }
-#statusbar { background: var(--bg); }
-#statusbar .link-button { text-decoration: none; font-size: 12px; }
 #doc-path { color: var(--faint); }
 #word-count, #statistics { font-variant-numeric: tabular-nums; }
 #word-count { padding: 3px 7px; border-radius: 5px; }
@@ -752,10 +708,7 @@ html:not(.desktop) :is(#open,#save,.sidebar-foot) { display: none; }
 #save-dialog {
   width: min(420px, 92vw);
   padding: 24px;
-  color: var(--text);
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 14px;
+  font-size: inherit;
   box-shadow: 0 16px 60px #101d1933, 0 3px 10px #101d1914;
 }
 #save-dialog::backdrop { background: rgb(12 23 20 / 32%); }

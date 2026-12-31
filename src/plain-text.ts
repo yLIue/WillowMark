@@ -1,3 +1,4 @@
+import { referenceCheck } from './references';
 import { ensureSyntaxTree } from '@codemirror/language';
 import { markdownLanguage } from '@codemirror/lang-markdown';
 import type { EditorState, Text } from '@codemirror/state';
@@ -5,28 +6,9 @@ import type { Tree } from '@lezer/common';
 
 type Range = { from: number; to: number };
 
-function labelKey(label: string) {
-  return label.trim().replace(/\s+/g, ' ').toLowerCase();
-}
-
-// Lezer 也把 arr[i][j] 和 [备注] 当成候选引用。只有文档中有对应定义时才去括号。
-function referenceLabels(doc: Text, tree: Tree) {
-  const labels = new Set<string>();
-  tree.iterate({
-    enter(ref) {
-      if (ref.name === 'LinkReference') {
-        const label = ref.node.getChild('LinkLabel');
-        if (label) labels.add(labelKey(doc.sliceString(label.from + 1, label.to - 1)));
-      }
-      if (!ref.type.is('Block') && ref.name !== 'Document') return false;
-    },
-  });
-  return labels;
-}
-
 // 在原文中识别标记，再把每次替换裁到选区内。单独解析选中的片段会丢失
 // 选区外的配对符号、围栏和表格上下文。
-function renderRange(doc: Text, tree: Tree, { from, to }: Range, isReference: (label: string) => boolean): string {
+function renderRange(doc: Text, tree: Tree, { from, to }: Range, isReference: ReturnType<typeof referenceCheck>): string {
   let pos = from;
   const parts: string[] = [];
   function replace(start: number, end: number, text = '') {
@@ -104,13 +86,7 @@ function renderRange(doc: Text, tree: Tree, { from, to }: Range, isReference: (l
           }
           // 链接和图片只取可见文字，但单独选中目标地址时保留地址。
           const marks = parent.getChildren('LinkMark');
-          if (marks.length < 4) {
-            const label = parent.getChild('LinkLabel');
-            const key = label && label.to > label.from + 2
-              ? doc.sliceString(label.from + 1, label.to - 1)
-              : doc.sliceString(marks[0].to, marks[1].from);
-            if (!isReference(key)) break;
-          }
+          if (!isReference(parent, marks)) break;
           const url = parent.getChild('URL');
           if (url && from >= url.from && to <= url.to) break;
           if (start === marks[0].from) replace(start, end);
@@ -140,10 +116,6 @@ export function plainText(state: EditorState, ranges: Range[]) {
   // 后台解析可能还没到长文末尾，尤其是刚打开文件就全选复制时。
   const tree = ensureSyntaxTree(state, ranges[ranges.length - 1].to)
     ?? markdownLanguage.parser.parse(state.doc.toString());
-  let labels: Set<string> | undefined;
-  function isReference(label: string) {
-    labels ??= referenceLabels(state.doc, tree);
-    return labels.has(labelKey(label));
-  }
+  const isReference = referenceCheck(tree, (from, to) => state.doc.sliceString(from, to));
   return ranges.map(range => renderRange(state.doc, tree, range, isReference)).join(state.lineBreak);
 }

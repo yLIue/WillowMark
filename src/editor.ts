@@ -1,6 +1,8 @@
-import { Compartment, EditorState } from '@codemirror/state';
+import { Compartment, EditorState, type Text } from '@codemirror/state';
 import {
   EditorView,
+  ViewPlugin,
+  type ViewUpdate,
   drawSelection,
   dropCursor,
   highlightActiveLine,
@@ -10,29 +12,58 @@ import {
   lineNumbers,
 } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
-import { bracketMatching, HighlightStyle, indentOnInput, syntaxHighlighting } from '@codemirror/language';
+import { bracketMatching, HighlightStyle, indentOnInput, Language, syntaxHighlighting } from '@codemirror/language';
 import { tags } from '@lezer/highlight';
-import { markdown, markdownLanguage, pasteURLAsLink } from '@codemirror/lang-markdown';
+import { markdownLanguage, pasteURLAsLink } from '@codemirror/lang-markdown';
+import { type MarkdownParser, parseCode } from '@lezer/markdown';
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
 import { livePreview } from './live-preview';
 import { markdownParagraphs, skipParagraphGaps } from './paragraphs';
 import { writingKeys } from './writing';
 
-export interface EditorHandle {
-  view: EditorView;
-  getText(): string;
-  setDoc(text: string): void;
-  setMode(source: boolean, format: 'markdown' | 'text'): void;
-  focus(): void;
-  reveal(pos: number): void;
-  destroy(): void;
+// 原生 Markdown 覆盖普通正文。首次输入 < 时才加载 HTML 和内嵌的 JS、CSS 解析器。
+const language = new Compartment();
+async function withHTML() {
+  const { html } = await import('@codemirror/lang-html');
+  const embedded = html({ matchClosingTags: false });
+  const parser = (markdownLanguage.parser as MarkdownParser).configure(parseCode({ htmlParser: embedded.language.parser }));
+  return new Language(markdownLanguage.data, parser, [embedded.support], 'markdown');
 }
+
+let mixed: ReturnType<typeof withHTML> | undefined;
+const detectHTML = ViewPlugin.define(view => {
+  let loading = false;
+  function check(text: Text) {
+    if (loading) return;
+    for (const part of text) {
+      if (!part.includes('<')) continue;
+      loading = true;
+      (mixed ??= withHTML()).then(extension => {
+        if (view.plugin(detectHTML) === plugin) view.dispatch({ effects: language.reconfigure(extension) });
+      }, error => {
+        loading = false;
+        mixed = undefined;
+        console.error('内嵌 HTML 加载失败', error);
+      });
+      break;
+    }
+  }
+  const plugin = {
+    update(update: ViewUpdate) {
+      if (!loading && update.docChanged) update.changes.iterChanges((_a, _b, _c, _d, text) => check(text));
+    },
+  };
+  check(view.state.doc);
+  return plugin;
+});
+
+export type EditorHandle = ReturnType<typeof createLiveEditor>;
 
 export function createLiveEditor(
   parent: HTMLElement,
   initialDoc: string,
-  onChange: (text: string) => void,
-): EditorHandle {
+  onChange: (text: Text) => void,
+) {
   const mode = new Compartment();
   const textPreview = [
     livePreview,
@@ -47,12 +78,8 @@ export function createLiveEditor(
     highlightActiveLineGutter(),
     syntaxHighlighting(HighlightStyle.define([
       { tag: tags.monospace, class: 'cm-source-code' },
-      { tag: tags.heading1, class: 'cm-h1' },
-      { tag: tags.heading2, class: 'cm-h2' },
-      { tag: tags.heading3, class: 'cm-h3' },
-      { tag: tags.heading4, class: 'cm-h4' },
-      { tag: tags.heading5, class: 'cm-h5' },
-      { tag: tags.heading6, class: 'cm-h6' },
+      ...[tags.heading1, tags.heading2, tags.heading3, tags.heading4, tags.heading5, tags.heading6]
+        .map((tag, index) => ({ tag, class: 'cm-h' + (index + 1) })),
     ])),
     EditorView.editorAttributes.of({ class: 'is-source' }),
     EditorView.contentAttributes.of({ 'aria-label': 'Markdown 源码', spellcheck: 'false' }),
@@ -66,23 +93,20 @@ export function createLiveEditor(
     indentOnInput(),
     bracketMatching(),
     highlightSelectionMatches(),
-    markdown({ base: markdownLanguage, addKeymap: false, pasteURLAsLink: false }),
+    language.of([markdownLanguage, detectHTML]),
     EditorView.lineWrapping,
     skipParagraphGaps,
-    mode.of(preview),
-    keymap.of([...defaultKeymap.filter(binding => binding.key !== 'Mod-/'), ...historyKeymap, ...searchKeymap]),
+    EditorView.updateListener.of(update => {
+      if (update.docChanged) onChange(update.state.doc);
+    }),
   ];
 
-  const makeState = (doc: string): EditorState =>
+  const commands = keymap.of([...defaultKeymap.filter(binding => binding.key !== 'Mod-/'), ...historyKeymap, ...searchKeymap]);
+  const makeState = (doc: string, format: 'markdown' | 'text' = 'markdown'): EditorState =>
     EditorState.create({
       doc,
       selection: { anchor: doc.match(/^#{1,6}[ \t]/)?.[0].length ?? 0 },
-      extensions: [
-        ...baseExtensions,
-        EditorView.updateListener.of((update) => {
-          if (update.docChanged) onChange(update.state.doc.toString());
-        }),
-      ],
+      extensions: [...baseExtensions, mode.of(format === 'text' ? textPreview : preview), commands],
     });
 
   const view = new EditorView({
@@ -93,10 +117,10 @@ export function createLiveEditor(
   return {
     view,
     getText: () => view.state.doc.toString(),
-    setDoc(text: string) {
-      view.setState(makeState(text));
+    setDoc(text: string, format?: 'markdown' | 'text') {
+      view.setState(makeState(text, format));
     },
-    setMode(enabled, format) {
+    setMode(enabled: boolean, format: 'markdown' | 'text') {
       const next = enabled ? source : format === 'text' ? textPreview : preview;
       if (mode.get(view.state) !== next) {
         view.dispatch({ effects: mode.reconfigure(next), scrollIntoView: true });
