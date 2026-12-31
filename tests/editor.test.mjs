@@ -148,7 +148,7 @@ async function selectMarkdown(page, doc, anchor = 0, head = doc.length) {
 test('预览和源码都默认复制纯文本，Shift 只让本次复制保留 Markdown', async t => {
   const { page, text, selection, key } = await blank(t);
   const doc = '# 标题 ###\n\n> - [x] ***重点***和~~旧稿~~\n\n1. [文字 **加粗**](https://a.b "提示") ![插图](img.png)\n2. <https://a.b>';
-  const expected = '标题\n\n重点和旧稿\n\n文字 加粗 插图\nhttps://a.b';
+  const expected = '标题\n重点和旧稿\n\n文字 加粗 插图\nhttps://a.b';
   await selectMarkdown(page, doc);
   for (let i = 0; i < 2; i++) {
     assert.equal(await copied(page), expected);
@@ -162,6 +162,17 @@ test('预览和源码都默认复制纯文本，Shift 只让本次复制保留 M
   assert.equal(await text(), '');
   await key(mod + '+z');
   assert.equal(await text(), doc);
+});
+
+test('普通复制只略过预览隐藏的段间空行，保留额外空行和代码排版', async t => {
+  const { page, key } = await blank(t);
+  const doc = '# 标题\n\n**甲**\n\n乙\n丙\n\n\n丁\n\n~~~\nx\n\ny\n~~~';
+  await selectMarkdown(page, doc);
+  assert.equal(await copied(page), '标题\n甲\n乙\n丙\n\n丁\nx\n\ny');
+  assert.equal(await copied(page, mod + '+Shift+c'), doc);
+  await key(mod + '+/');
+  await selectMarkdown(page, doc, doc.indexOf('丙'), doc.indexOf('甲'));
+  assert.equal(await copied(page), '甲\n乙\n');
 });
 
 test('预览从标题首字拖到正文，复制原文时带回隐藏的标题标记', async t => {
@@ -211,9 +222,9 @@ test('按完整语法裁剪反向选区，代码、转义、普通符号和直�
   await selectMarkdown(page, doc, doc.indexOf('https'), doc.indexOf(')'));
   assert.equal(await copied(page), 'https://a.b');
   await selectMarkdown(page, 'arr[i][j] [说明][ID] [id] [未闭合\n\n[id]: https://a.b');
-  assert.equal(await copied(page), 'arr[i][j] 说明 id [未闭合\n');
+  assert.equal(await copied(page), 'arr[i][j] 说明 id [未闭合');
   await selectMarkdown(page, 'C# 2 * 3 a_b [备注] \\*原样\\* `# **字**`\n\n~~~md\n# **代码**\n  - [x] a\n~~~');
-  assert.equal(await copied(page), 'C# 2 * 3 a_b [备注] *原样* # **字**\n\n# **代码**\n  - [x] a');
+  assert.equal(await copied(page), 'C# 2 * 3 a_b [备注] *原样* # **字**\n# **代码**\n  - [x] a');
   await selectMarkdown(page, '~~~md\n# **代码**\n~~~', 8, 12);
   assert.equal(await copied(page), '**代码');
   await selectMarkdown(page, '标题\n===\n\n---\n\n~~~md\n**未闭合');

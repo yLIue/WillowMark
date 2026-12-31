@@ -1,4 +1,5 @@
 import { referenceCheck } from './references';
+import { hasParagraphGap } from './paragraphs';
 import { ensureSyntaxTree } from '@codemirror/language';
 import { markdownLanguage } from '@codemirror/lang-markdown';
 import type { EditorState, Text } from '@codemirror/state';
@@ -20,7 +21,7 @@ function renderRange(doc: Text, tree: Tree, { from, to }: Range, isReference: Re
 
   function skipLine(start: number, end = start) {
     const first = doc.lineAt(start), last = doc.lineAt(end);
-    // 独占一行的标记连同一个换行一起去掉，保留正文之间原有的空行。
+    // 独占一行的标记连同一个换行一起去掉。
     if (last.to < to) replace(first.from, last.to + 1);
     else replace(first.from - 1, last.to);
   }
@@ -106,6 +107,12 @@ function renderRange(doc: Text, tree: Tree, { from, to }: Range, isReference: Re
         case 'HTMLTag':
           if (/^<br\s*\/?>$/i.test(doc.sliceString(start, end))) replace(start, end, '\n');
           break;
+      }
+    },
+    leave(block) {
+      // 行内标记处理完后再折叠完整选中的段落分隔符。
+      if (block.to >= from && block.to + 2 <= to && hasParagraphGap(doc, block)) {
+        replace(block.to, block.to + 1);
       }
     },
   });
