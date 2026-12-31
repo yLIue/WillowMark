@@ -1,5 +1,6 @@
 import { EditorSelection, EditorState, StateField } from '@codemirror/state';
-import type { Range, StateCommand } from '@codemirror/state';
+import type { Range, StateCommand, Text } from '@codemirror/state';
+import type { SyntaxNodeRef } from '@lezer/common';
 import { isolateHistory } from '@codemirror/commands';
 import { syntaxTree } from '@codemirror/language';
 import { Decoration, type DecorationSet, EditorView, keymap } from '@codemirror/view';
@@ -26,13 +27,18 @@ const splitParagraph: StateCommand = ({ state, dispatch }) => {
 const gap = Decoration.line({ class: 'cm-paragraph-gap' });
 const boundary = Decoration.mark({});
 
+export function hasParagraphGap(doc: Text, block: SyntaxNodeRef) {
+  return (block.name === 'Paragraph' || block.name.startsWith('ATXHeading'))
+    && block.node.parent?.type.isTop
+    && doc.sliceString(block.to, block.to + 2) === '\n\n';
+}
+
 export function paragraphGaps(state: EditorState, from = 0, to = state.doc.length) {
   const lines: Range<Decoration>[] = [];
   const boundaries: Range<Decoration>[] = [];
   for (let block = syntaxTree(state).topNode.childAfter(from); block && block.from <= to; block = block.nextSibling) {
-    if (block.name !== 'Paragraph' && !block.name.startsWith('ATXHeading')) continue;
+    if (!hasParagraphGap(state.doc, block)) continue;
     const end = block.to;
-    if (state.doc.sliceString(end, end + 2) !== '\n\n') continue;
     lines.push(gap.range(end + 1));
     // 预览里跨段移动和删除只走一步，源码仍保留两个独立的换行符。
     boundaries.push(boundary.range(end, end + 2));

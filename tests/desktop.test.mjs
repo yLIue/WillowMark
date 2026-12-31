@@ -341,7 +341,7 @@ test('Windows 客户端打开、保存、切换、取消、解决冲突、另存
   await editing();
   assert.equal(await page.textContent('#save-state'), '已保存');
   await command('Control+a');
-  assert.equal(await copied(page, 'Control+c'), '清晨\n\n沿着河岸走。');
+  assert.equal(await copied(page, 'Control+c'), '清晨\n沿着河岸走。');
   assert.equal(await copied(page, 'Control+Shift+c'), '# 清晨\n\n沿着河岸走。');
   await command('Control+Home');
   await command('Home');
