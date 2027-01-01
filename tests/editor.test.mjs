@@ -145,6 +145,70 @@ async function selectMarkdown(page, doc, anchor = 0, head = doc.length) {
   }, { doc, anchor, head });
 }
 
+async function paste(page, text) {
+  await page.evaluate(text => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/plain', text);
+    window.__willowDev.editor.view.contentDOM.dispatchEvent(new ClipboardEvent('paste', {
+      clipboardData, bubbles: true, cancelable: true,
+    }));
+  }, text);
+}
+
+test('预览粘贴多行正文自动分段，替换、光标和撤销按一次粘贴处理', async t => {
+  const { page, key, text, selection } = await blank(t);
+  await selectMarkdown(page, '前旧后', 1, 2);
+  await paste(page, '甲\r\n乙\r\n丙');
+  assert.equal(await text(), '前甲\n\n乙\n\n丙后');
+  assert.deepEqual(await selection(), [8, 8, '']);
+  assert.equal(await page.locator('.cm-paragraph-gap').count(), 2);
+  await key(mod + '+z');
+  assert.equal(await text(), '前旧后');
+  await key(process.platform === 'darwin' ? 'Meta+Shift+z' : 'Control+y');
+  assert.equal(await text(), '前甲\n\n乙\n\n丙后');
+  await key(mod + '+a');
+  assert.equal(await copied(page), '前甲\n乙\n丙后');
+});
+
+test('粘贴只补正文缺少的空行，保留首尾换行、已有留白和 Markdown 结构', async t => {
+  const { page, text } = await blank(t);
+  const blocks = '甲  \n乙\\\n丙\n\n- 甲\n- 乙\n\n> 一\n> 二\n\n~~~\nx\ny\n~~~\n\n|甲|乙|\n|---|---|\n|1|2|\n';
+  await paste(page, '\n一\n二\n\n三\n\n\n四\n \n五\n六\n\n' + blocks);
+  assert.equal(await text(), '\n一\n\n二\n\n三\n\n\n四\n \n五\n\n六\n\n' + blocks);
+});
+
+test('粘贴到代码块、源码模式和纯文本文件时保留单换行', async t => {
+  const { page, key, text } = await blank(t);
+  const input = '甲\n乙\n丙';
+  await selectMarkdown(page, '~~~\n\n~~~', 4, 4);
+  await paste(page, input);
+  assert.equal(await text(), '~~~\n' + input + '\n~~~');
+  await key(mod + '+/');
+  await key(mod + '+a');
+  await paste(page, input);
+  assert.equal(await text(), input);
+  await key(mod + '+/');
+  await page.evaluate(() => window.__willowDev.editor.setDoc('', 'text'));
+  await paste(page, input);
+  assert.equal(await text(), input);
+});
+
+test('多光标粘贴先按行分配，同一段文字粘到正文和代码中分别处理', async t => {
+  const { page, text, key } = await blank(t);
+  const doc = '文\n\n~~~\n码\n~~~';
+  await selectMarkdown(page, doc, 1, 1);
+  await page.evaluate(() => {
+    const { view } = window.__willowDev.editor;
+    const Selection = view.state.selection.constructor;
+    view.dispatch({ selection: Selection.create([Selection.cursor(1), Selection.cursor(8)]) });
+  });
+  await paste(page, '甲\n乙');
+  assert.equal(await text(), '文甲\n\n~~~\n码乙\n~~~');
+  await key(mod + '+z');
+  await paste(page, '甲\n乙\n丙');
+  assert.equal(await text(), '文甲\n\n乙\n\n丙\n\n~~~\n码甲\n乙\n丙\n~~~');
+});
+
 test('预览和源码都默认复制纯文本，Shift 只让本次复制保留 Markdown', async t => {
   const { page, text, selection, key } = await blank(t);
   const doc = '# 标题 ###\n\n> - [x] ***重点***和~~旧稿~~\n\n1. [文字 **加粗**](https://a.b "提示") ![插图](img.png)\n2. <https://a.b>';

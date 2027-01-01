@@ -34,6 +34,7 @@ Windows 默认用软件渲染来降低内存占用。如遇高分辨率屏幕或
 | Ctrl+S / Ctrl+Shift+S | 保存 / 另存为 |
 | Ctrl+C | 复制纯文本，去掉 Markdown 标记，不带字体、颜色等格式 |
 | Ctrl+Shift+C | 复制原文，保留 Markdown 标记 |
+| Ctrl+V | 在 Markdown 实时预览中粘贴多行正文时自动分段，已有空行保留。想保留原换行，先按 Ctrl+/ 切到源码再粘贴 |
 | Ctrl+/ | 切换源码和预览，保留撤销历史 |
 | Ctrl+Shift+L | 显示或隐藏侧栏 |
 | F8 / Esc | 切换 / 退出专注写作 |
