@@ -2,7 +2,8 @@ import { EditorSelection, EditorState, StateField } from '@codemirror/state';
 import type { Range, StateCommand, Text } from '@codemirror/state';
 import type { SyntaxNodeRef } from '@lezer/common';
 import { isolateHistory } from '@codemirror/commands';
-import { syntaxTree } from '@codemirror/language';
+import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
+import { markdownLanguage } from '@codemirror/lang-markdown';
 import { Decoration, type DecorationSet, EditorView, keymap } from '@codemirror/view';
 import { previewWindow } from './preview-range';
 
@@ -23,6 +24,30 @@ const splitParagraph: StateCommand = ({ state, dispatch }) => {
   }));
   return true;
 };
+
+// 按粘贴后的语法判断上下文。只补顶层正文的软换行，跳过代码、列表和跨行标记。
+const pasteParagraphs = EditorState.transactionFilter.of(tr => {
+  if (!tr.isUserEvent('input.paste')) return tr;
+  const changes: { from: number; insert: string }[] = [];
+  tr.changes.iterChanges((_a, _b, from, to, inserted) => {
+    if (inserted.lines < 2) return;
+    const tree = ensureSyntaxTree(tr.state, to) ?? markdownLanguage.parser.parse(tr.newDoc.toString());
+    let pos = from, previousHasText = false;
+    for (const line of inserted.iterLines()) {
+      const hasText = !!line.trim();
+      if (previousHasText && hasText) {
+        const node = tree.resolve(pos - 1);
+        if (node.name === 'Paragraph' && node.parent?.type.isTop) {
+          changes.push({ from: pos, insert: '\n' });
+        }
+      }
+      previousHasText = hasText;
+      pos += line.length + 1;
+    }
+  }, true);
+  // 和原粘贴合并，沿用多光标分行、选区映射和一次撤销。
+  return changes.length ? [tr, { changes, sequential: true }] : tr;
+});
 
 const gap = Decoration.line({ class: 'cm-paragraph-gap' });
 const boundary = Decoration.mark({});
@@ -88,4 +113,4 @@ export const skipParagraphGaps = EditorState.transactionFilter.of(tr => {
 });
 
 // Shift+Enter 沿用 CodeMirror 的单次换行。
-export const markdownParagraphs = [gaps, keymap.of([{ key: 'Enter', run: splitParagraph }])];
+export const markdownParagraphs = [gaps, pasteParagraphs, keymap.of([{ key: 'Enter', run: splitParagraph }])];
