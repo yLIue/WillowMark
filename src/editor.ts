@@ -73,7 +73,13 @@ export function createLiveEditor(
   ];
   const preview = [textPreview, markdownParagraphs];
   const source = [
-    lineNumbers(),
+    lineNumbers({
+      formatNumber(number, { doc }) {
+        // CodeMirror 还会用可能超出文档范围的行号测量栏宽。
+        if (number <= doc.lines && !/\S/.test(doc.line(number).text)) return '';
+        return String(number);
+      },
+    }),
     highlightActiveLine(),
     highlightActiveLineGutter(),
     syntaxHighlighting(HighlightStyle.define([
