@@ -591,24 +591,37 @@ test('旧文档只压缩段间空行，代码空行和引用续行保持原样',
   assert.equal(await text(), doc + '\n> ');
 });
 
-test('仅源码显示行号，空行计数，自动折行不额外编号', async t => {
+test('仅源码显示行号，空行计数但隐藏号码，自动折行不额外编号', async t => {
   const { page, key, text } = await blank(t);
   const doc = '长行'.repeat(80) + '\n\n末行';
   await page.keyboard.insertText(doc);
   const numbers = page.locator('.cm-lineNumbers .cm-gutterElement:visible');
   assert.equal(await numbers.count(), 0);
   await key(mod + '+/');
-  assert.deepEqual(await numbers.allTextContents(), ['1', '2', '3']);
+  assert.deepEqual(await numbers.allTextContents(), ['1', '', '3']);
   await key('Enter');
-  assert.deepEqual(await numbers.allTextContents(), ['1', '2', '3', '4']);
+  assert.deepEqual(await numbers.allTextContents(), ['1', '', '3', '']);
   await key('Backspace');
-  assert.deepEqual(await numbers.allTextContents(), ['1', '2', '3']);
+  assert.deepEqual(await numbers.allTextContents(), ['1', '', '3']);
   await key(mod + '+/');
   assert.equal(await numbers.count(), 0);
   assert.equal(await text(), doc);
 });
 
-test('源码高亮跟随光标，折行和空行的行号与正文一起高亮，预览不显示', async t => {
+test('源码空白行输入文字后显示行号，删去文字后再次隐藏', async t => {
+  const { page, key } = await blank(t);
+  await key(mod + '+/');
+  const number = page.locator('.cm-lineNumbers .cm-activeLineGutter');
+  assert.equal(await number.textContent(), '');
+  await page.keyboard.insertText(' \t ');
+  assert.equal(await number.textContent(), '');
+  await page.keyboard.insertText('字');
+  assert.equal(await number.textContent(), '1');
+  await key('Backspace');
+  assert.equal(await number.textContent(), '');
+});
+
+test('源码高亮跟随光标，折行和空行的行号栏与正文一起高亮，预览不显示', async t => {
   const { page, key } = await blank(t);
   const longLine = '长行'.repeat(80);
   await page.keyboard.insertText(longLine + '\n\n末行');
@@ -617,12 +630,13 @@ test('源码高亮跟随光标，折行和空行的行号与正文一起高亮�
   const number = page.locator('.cm-lineNumbers .cm-activeLineGutter');
   assert.equal(await number.textContent(), '3');
   await key('ArrowUp');
-  assert.equal(await number.textContent(), '2');
+  assert.equal(await number.textContent(), '');
   assert.equal(await line.textContent(), '');
+  const background = el => getComputedStyle(el).backgroundColor;
+  assert.equal(await number.evaluate(background), await line.evaluate(background));
   await page.locator('.cm-line').first().click();
   assert.equal(await line.textContent(), longLine);
   assert.equal(await number.textContent(), '1');
-  const background = el => getComputedStyle(el).backgroundColor;
   const color = await line.evaluate(background);
   const lastLine = page.locator('.cm-line').last();
   assert.equal(await number.evaluate(background), color);
