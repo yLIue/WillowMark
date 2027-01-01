@@ -1,8 +1,31 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
-  <defs><linearGradient id="violet" x1=".1" y1="0" x2=".95" y2="1">
-    <stop stop-color="#8762d6"/><stop offset="1" stop-color="#49238c"/>
-  </linearGradient></defs>
-  <rect x="5" y="5" width="246" height="246" fill="url(#violet)" rx="58"/>
-  <path d="M37 74h44v8l-11 3 25 78 29-81h12l24 80 16-40 13 3-30 72h-12l-26-79-29 79H80L46 85l-9-3z" fill="#fcfbef"/>
-  <path d="M221 45C166 55 152 82 162 114c13-21 27-32 39-42-12 13-23 30-29 46 38-7 43-34 49-73" fill="#e3d3ff"/>
+  <defs>
+    <linearGradient id="ink" x1="0" y1="0" x2=".65" y2="1">
+      <stop stop-color="#a778f5"/>
+      <stop offset=".55" stop-color="#6941c1"/>
+      <stop offset="1" stop-color="#351674"/>
+    </linearGradient>
+    <linearGradient id="paper" x1=".5" y1="0" x2=".5" y2="1">
+      <stop stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#f7f2ff"/>
+    </linearGradient>
+    <linearGradient id="fold" x1=".65" y1=".1" x2=".35" y2=".95">
+      <stop stop-color="#9571de"/>
+      <stop offset=".55" stop-color="#e1d6ff"/>
+      <stop offset="1" stop-color="#baa5f7"/>
+    </linearGradient>
+    <linearGradient id="leaf" x1=".7" y1="0" x2=".3" y2="1">
+      <stop stop-color="#fff0f7"/>
+      <stop offset=".6" stop-color="#edc6ff"/>
+      <stop offset="1" stop-color="#b78cff"/>
+    </linearGradient>
+    <linearGradient id="edge" x1=".5" y1="0" x2=".5" y2="1">
+      <stop stop-color="#fff1ff" stop-opacity=".45"/>
+      <stop offset="1" stop-color="#bfabff" stop-opacity=".16"/>
+    </linearGradient>
+  </defs>
+  <rect x="6" y="6" width="244" height="244" rx="59" fill="url(#ink)" stroke="url(#edge)" stroke-width="2"/>
+  <path fill="url(#fold)" d="M89 160 113 88 133 100 103 188 91 188Z"/>
+  <path fill="url(#leaf)" d="M151 179C168 131 137 85 227 49C212 91 230 137 178 169Q182 120 206 85C177 116 174 150 171 173L158 185Z"/>
+  <path fill="url(#paper)" d="M28 69Q66 64 74 90L103 188Q100 197 91 197H80L46 100Q40 80 28 69ZM113 88Q116 82 124 82H139L171 173Q168 197 154 197H149Z"/>
 </svg>
