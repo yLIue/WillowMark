@@ -871,6 +871,62 @@ test('代码块、普通正文和源码模式不触发自动建表', async t => 
   assert.equal(await text(), '正文 |a|b|\n\n~~~\n|a|b|\n~~~\n|a|b|\n');
 });
 
+test('配色即时应用到预览和源码，按主题保存，支持单项和整组恢复', async t => {
+  const { page, text, selection, key } = await blank(t);
+  const doc = '# 一级 **强调**\n## 二级\n### 三级\n#### 四级\n##### 五级\n###### 六级\n\n*斜体* [链接](url) `代码`\n正文';
+  await page.keyboard.insertText(doc);
+  const original = await selection();
+  const color = (selector, property = 'color') => page.locator(selector).first()
+    .evaluate((el, prop) => getComputedStyle(el)[prop], property);
+  const defaults = await color('.cm-h1');
+  const set = (name, value) => page.fill('#color-' + name, value);
+  await page.click('#color-settings');
+  for (let level = 1; level <= 6; level++) {
+    await set('h' + level, '#12345' + level);
+    assert.equal(await color('.cm-h' + level), `rgb(18, 52, ${80 + level})`);
+  }
+  assert.equal(await color('.cm-strong'), 'rgb(18, 52, 81)');
+  await page.getByLabel('加粗色值').fill('abcd12');
+  assert.equal(await color('.cm-strong'), 'rgb(171, 205, 18)');
+  await page.getByLabel('加粗色值').fill('xyz');
+  assert.equal(await color('.cm-strong'), 'rgb(171, 205, 18)');
+  await set('cursor', '#ffaa00');
+  await set('text', '#123456');
+  for (const part of ['em', 'link', 'code']) await set(part, '#884422');
+  await page.click('#color-done');
+  await page.waitForSelector('.cm-content:focus');
+  assert.deepEqual(await selection(), original);
+  assert.equal(await text(), doc);
+  for (const source of [false, true]) {
+    if (source) await page.click('#view-toggle');
+    assert.equal(await color('.cm-h1'), 'rgb(18, 52, 81)');
+    assert.equal(await color('.cm-content'), 'rgb(18, 52, 86)');
+    assert.equal(await color('.cm-cursor', 'borderLeftColor'), 'rgb(255, 170, 0)');
+    assert.equal(await color(source ? '.cm-source-strong' : '.cm-strong'), 'rgb(171, 205, 18)');
+    for (const part of ['em', 'link', 'code']) {
+      const preview = part === 'code' ? 'inline-code' : part;
+      assert.equal(await color(source ? '.cm-source-' + part : '.cm-' + preview), 'rgb(136, 68, 34)');
+    }
+  }
+  await page.click('#color-settings');
+  await page.getByRole('button', { name: '恢复加粗默认色' }).click();
+  await key('Escape');
+  assert.equal(await color('.cm-source-strong'), 'rgb(18, 52, 81)');
+  await page.selectOption('#theme-select', 'night');
+  assert.equal(await color('.cm-h1'), 'rgb(212, 212, 212)');
+  await page.selectOption('#theme-select', 'classic');
+  await page.reload();
+  await page.waitForSelector('.cm-h1');
+  assert.equal(await color('.cm-h1'), 'rgb(18, 52, 81)');
+  assert.equal(await color('.cm-strong'), 'rgb(18, 52, 81)');
+  await page.click('#color-settings');
+  await page.click('#color-reset');
+  await page.click('#color-done');
+  assert.equal(await color('.cm-h1'), defaults);
+  assert.equal(await color('.cm-cursor', 'borderLeftColor'), defaults);
+  assert.equal(await text(), doc);
+});
+
 test('中英文与代码字体独立设置，切换主题、源码和重载后保留', async t => {
   const { page, text, selection } = await blank(t);
   const doc = '春天 Spring\n\n`inline`\n\n~~~js\nlet x = 1\n~~~\n\n    indented\n';

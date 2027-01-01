@@ -84,6 +84,9 @@ export function createLiveEditor(
     highlightActiveLineGutter(),
     syntaxHighlighting(HighlightStyle.define([
       { tag: tags.monospace, class: 'cm-source-code' },
+      { tag: tags.strong, class: 'cm-source-strong' },
+      { tag: tags.emphasis, class: 'cm-source-em' },
+      { tag: [tags.link, tags.url], class: 'cm-source-link' },
       ...[tags.heading1, tags.heading2, tags.heading3, tags.heading4, tags.heading5, tags.heading6]
         .map((tag, index) => ({ tag, class: 'cm-h' + (index + 1) })),
     ])),

@@ -3,6 +3,7 @@ import './styles.css';
 import { createLiveEditor } from './editor';
 import { setupClipboard } from './clipboard';
 import { setupFonts } from './fonts';
+import { setupColors } from './colors';
 import { setupStatistics } from './statistics-panel';
 import './versions.css';
 import { setupFileLinks } from './comparison/file-links';
@@ -45,6 +46,18 @@ async function loadVersions() {
 if (desktop) setupFileLinks(list, id => serial(async () => (await loadVersions()).history(id)), compareFiles,
   id => enqueue('version:reference', id));
 setupFonts(editor.view);
+const loadColors = setupColors(theme);
+for (const dialog of document.querySelectorAll<HTMLDialogElement>('#font-dialog, #color-dialog')) {
+  dialog.onclose = () => {
+    const { view } = editor;
+    view.focus();
+    // Chromium 关闭模态框后可能将原生选区重置到文首，按编辑器选区同步回来。
+    const { anchor, head } = view.state.selection.main;
+    const from = view.domAtPos(anchor);
+    const to = view.domAtPos(head);
+    window.getSelection()?.setBaseAndExtent(from.node, from.offset, to.node, to.offset);
+  };
+}
 
 function compareFiles(source: string, target: string, snapshot?: string) {
   enqueue(async () => {
@@ -292,6 +305,7 @@ function enqueue(action: string | (() => Promise<void>), id?: string) {
 
 function setTheme() {
   root.dataset.theme = theme.value;
+  loadColors();
   localStorage.setItem('willowmark.theme', theme.value);
   desktop?.theme(theme.value === 'night');
 }
@@ -311,7 +325,7 @@ const shortcuts: Record<string, string> = {
 };
 
 document.addEventListener('keydown', event => {
-  if (saveDialog.open || versionDialog.open || event.isComposing || event.defaultPrevented || event.altKey) return;
+  if (document.querySelector('dialog[open]') || event.isComposing || event.defaultPrevented || event.altKey) return;
   // 输入法或键盘布局可能让斜杠键返回其他字符。
   const key = event.code === 'Slash' || event.code === 'NumpadDivide' ? '/' : event.key.toLowerCase();
   let action: string | undefined;

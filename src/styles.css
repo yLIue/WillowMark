@@ -159,7 +159,7 @@ dialog::backdrop { background: #111a1840; }
   width: min(390px, 94vw);
   padding: 22px 24px 18px;
 }
-#font-title { margin: 0 0 20px; font-size: 17px; }
+#font-title, #color-title { margin: 0 0 20px; font-size: 17px; }
 #font-local { position: absolute; top: 20px; right: 16px; color: var(--accent); }
 #font-dialog label {
   display: grid;
@@ -179,9 +179,57 @@ dialog::backdrop { background: #111a1840; }
   overflow-wrap: anywhere;
 }
 .font-sample code { display: block; margin-top: 6px; font: 14px/1.5 var(--code-font); }
-.font-actions { display: flex; justify-content: space-between; }
-#font-reset { color: var(--muted); margin-left: -10px; }
-#font-done { background: var(--accent); color: var(--bg); padding: 0 20px; }
+.settings-actions { display: flex; justify-content: space-between; }
+#font-reset, #color-reset { color: var(--muted); margin-left: -10px; }
+#font-done, #color-done { background: var(--accent); color: var(--bg); padding: 0 20px; }
+
+/* ---------- editor colors ---------- */
+
+#color-dialog { width: min(530px, 94vw); padding: 22px 24px 18px; }
+#color-title { margin-bottom: 4px; }
+#color-dialog p { margin: 0; font-size: 12px; color: var(--muted); }
+.color-sample {
+  margin: 16px 0;
+  padding: 10px 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font: 15px/1.6 var(--prose-font);
+}
+#sample-heading { font-size: 21px; font-weight: 600; }
+.sample-h6 { color: var(--muted); }
+.sample-link { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.sample-code { font: 14px var(--code-font); }
+.sample-cursor { border-left: 2px solid var(--editor-cursor, var(--text)); }
+@media (max-height: 540px) {
+  #color-dialog { padding-block: 14px; }
+  .color-sample { margin-block: 10px; }
+}
+.color-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(202px, 100%), 1fr));
+  gap: 16px 28px;
+  margin-bottom: 18px;
+}
+.color-groups h3 { margin: 0 0 8px; font-size: 13px; }
+.color-row { display: flex; align-items: center; gap: 6px; margin-top: 7px; }
+.color-row label { flex: 1; cursor: pointer; }
+.color-row button:disabled { opacity: .25; cursor: default; background: none; }
+.color-row svg { width: 15px; height: 15px; }
+.color-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 8px 4px 5px;
+}
+.color-field:focus-within { border-color: var(--accent); }
+.color-field:has(:invalid) { border-color: var(--decrease); }
+.color-field input { padding: 0; border: 0; background: transparent; color: inherit; }
+.color-field input[type="color"] { width: 22px; height: 22px; cursor: pointer; }
+.color-field input::-webkit-color-swatch-wrapper { padding: 0; }
+.color-field input::-webkit-color-swatch { border: 1px solid #8885; border-radius: 4px; }
+.color-field input[type="text"] { width: 8ch; font: 13px Consolas, monospace; outline: none; }
 
 /* ---------- layout ---------- */
 
@@ -353,7 +401,7 @@ dialog::backdrop { background: #111a1840; }
   min-height: calc(100vh - 242px);
   padding: 6px 0 20px;
   color: var(--text);
-  caret-color: var(--text);
+  caret-color: var(--editor-cursor, var(--text));
   outline: none;
 }
 #editor-host .is-source .cm-content { tab-size: 2; }
@@ -372,7 +420,7 @@ dialog::backdrop { background: #111a1840; }
 #editor-host .cm-line.cm-paragraph-gap { line-height: .65; }
 #editor-host .cm-source-code { font-family: var(--code-font); }
 #editor-host .cm-cursor,
-#editor-host .cm-dropCursor { border-left: 1.5px solid var(--text); }
+#editor-host .cm-dropCursor { border-left: 1.5px solid var(--editor-cursor, var(--text)); }
 #editor-host .cm-selectionBackground,
 #editor-host .cm-content ::selection {
   background: color-mix(in srgb, var(--accent) 24%, transparent) !important;
@@ -516,6 +564,7 @@ dialog::backdrop { background: #111a1840; }
 #editor-host .cm-table-widget th { background: var(--code-bg); font-weight: 600; }
 
 #editor-host .cm-table-widget textarea.cm-table-cell {
+  caret-color: var(--editor-cursor, var(--text));
   display: block;
   field-sizing: content;
   resize: none;
@@ -598,7 +647,7 @@ button svg { width: 17px; height: 17px; stroke: currentColor; stroke-width: 1.65
 .tool { color: var(--text); }
 .tool:hover,.brand:hover,.actions button:hover,summary:hover { background: var(--hover-bg); }
 @media (min-width: 1010px) {
-  .desktop .doc-name { position: absolute; left: 50%; transform: translateX(-50%); max-width: calc(100vw - 850px); }
+  .desktop .doc-name { position: absolute; left: 50%; transform: translateX(-50%); max-width: calc(100vw - 950px); }
 }
 .doc-name.dirty::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: #c78b41; }
 #save { color: var(--accent); font-weight: 600; }
