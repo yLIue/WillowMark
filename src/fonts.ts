@@ -96,12 +96,4 @@ export function setupFonts(view: EditorView) {
     save();
   };
   document.getElementById('font-done')!.onclick = () => dialog.close();
-  dialog.onclose = () => {
-    view.focus();
-    // Chromium 关闭模态框后可能将原生选区重置到文首，按编辑器选区同步回来。
-    const { anchor, head } = view.state.selection.main;
-    const from = view.domAtPos(anchor);
-    const to = view.domAtPos(head);
-    window.getSelection()?.setBaseAndExtent(from.node, from.offset, to.node, to.offset);
-  };
 }
