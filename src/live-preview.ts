@@ -164,7 +164,8 @@ export function decorate(state: EditorState, from = 0, to = state.doc.length) {
       if (heading) {
         const line = doc.lineAt(from);
         if (/^#{1,6}$/.test(doc.sliceString(from, to))) return false;
-        lineStyle(line.from, isDraftLine(state, from) ? 'cm-heading-draft' : 'cm-h' + heading[1]);
+        const prefix = isDraftLine(state, from) ? 'cm-heading-draft cm-draft-h' : 'cm-h';
+        lineStyle(line.from, prefix + heading[1]);
         return;
       }
 
